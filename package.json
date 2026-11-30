@@ -1,0 +1,19 @@
+{
+  "name": "cinemarate",
+  "version": "1.0.0",
+  "description": "CinemaRate — спільнота для оцінок і відгуків про кіно.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "movies",
+    "reviews",
+    "ratings"
+  ],
+  "license": "MIT",
+  "engines": { "node": ">=20.9.0" },
+  "dependencies": {
+    "sharp": "^0.35.5"
+  }
+}

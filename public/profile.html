@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Особистий кінощоденник CinemaRate: відгуки, профіль та налаштування." />
+  <title>Мій профіль — CinemaRate</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="redesign.css" />
+</head>
+<body class="profile-page dashboard-page">
+  <header class="header profile-header">
+    <a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a>
+    <a class="header-catalog" href="index.html#popular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Каталог</span></a>
+    <div data-header-search class="header-search-slot"></div>
+    <div class="header-actions"><a id="admin-link" class="back-link" href="admin.html" hidden>Керування ↗</a><button class="logout-button profile-logout" type="button" hidden>Вийти</button></div>
+  </header>
+  <main class="profile-main">
+    <p id="profile-loading" role="status">Завантажуємо профіль…</p>
+    <div id="profile-error" class="settings-panel" hidden role="alert"><p>Не вдалося завантажити профіль. Перевірте з’єднання.</p><button class="primary-button" id="retry-profile">Спробувати ще раз</button></div>
+    <p class="profile-message" id="page-message" role="status" aria-live="polite"></p>
+    <section class="profile-hero" id="profile-content" hidden>
+      <div class="profile-title-row"><p class="eyebrow">ОСОБИСТИЙ ПРОСТІР</p><h1>Мій кінощоденник</h1><p class="dashboard-subtitle">Історії, які залишилися з тобою.</p></div>
+      <div class="profile-card">
+        <div class="profile-avatar" id="profile-avatar"></div>
+        <div class="profile-details"><p class="profile-name" id="profile-name"></p><p class="profile-full-name" id="profile-full-name" hidden></p><p class="profile-email" id="profile-email"></p><p class="member-since" id="member-since"></p><span id="profile-role" class="role-badge">Користувач</span></div>
+        <button class="edit-profile" type="button" id="open-edit">Редагувати профіль ↗</button>
+      </div>
+      <p id="profile-bio" class="profile-bio"></p>
+    </section>
+    <section class="profile-stats" id="profile-stats" hidden aria-label="Твоя статистика">
+      <article><span class="stat-label">ТВОЇ ОЦІНКИ</span><strong id="rating-count">—</strong><span>збережено в кінощоденнику</span></article>
+      <article><span class="stat-label">ВІДГУКИ</span><strong id="review-count">—</strong><span>власних вражень</span></article>
+      <article><span class="stat-label">СЕРЕДНЯ ОЦІНКА</span><strong id="mean-score">—</strong><span>за твоїми відгуками · з 10</span></article>
+    </section>
+    <section id="notifications-panel" class="settings-panel notifications-panel" hidden aria-labelledby="notifications-heading">
+      <div class="notifications-heading"><div><p class="eyebrow">ОНОВЛЕННЯ ДЛЯ ТЕБЕ</p><h2 id="notifications-heading">Сповіщення <span id="notification-count" class="notification-count" hidden></span></h2></div><button id="notifications-read-all" class="cancel-edit" type="button" hidden>Позначити всі прочитаними</button></div>
+      <p id="notifications-message" role="status" aria-live="polite"></p><div id="notifications-list" class="notifications-list"></div>
+      <button id="notifications-retry" class="cancel-edit" type="button" hidden>Повторити завантаження</button>
+    </section>
+    <div id="profile-tabs" class="profile-tabs" role="tablist" aria-label="Розділи профілю" hidden>
+      <button id="tab-diary" role="tab" aria-controls="profile-diary-panel" aria-selected="true" tabindex="0" data-profile-tab="diary">Мої відгуки</button>
+      <button id="tab-details" role="tab" aria-controls="profile-details-panel" aria-selected="false" tabindex="-1" data-profile-tab="details">Профіль та аватар</button>
+      <button id="tab-settings" role="tab" aria-controls="profile-settings" aria-selected="false" tabindex="-1" data-profile-tab="settings">Налаштування</button>
+    </div>
+    <section id="profile-diary-panel" role="tabpanel" aria-labelledby="tab-diary" hidden>
+      <section class="profile-library" id="profile-library">
+        <div class="library-heading"><div><p class="eyebrow">ТВОЯ КОЛЕКЦІЯ</p><h2>Мої відгуки</h2></div><a class="primary-button" href="index.html#popular">Знайти наступний тайтл ↗</a></div>
+        <p id="reviews-status" role="status"></p><button id="retry-reviews" class="cancel-edit" hidden>Повторити завантаження</button>
+        <div id="my-reviews"></div>
+        <div class="empty-library" id="empty-reviews" hidden><span class="empty-icon">☆</span><h3>Тут починається твій кінощоденник</h3><p>Знайди тайтл у каталозі та поділися враженнями на його сторінці.</p><a class="back-link" href="index.html#popular">Відкрити каталог →</a></div>
+      </section>
+    </section>
+    <section id="profile-details-panel" role="tabpanel" aria-labelledby="tab-details" hidden>
+      <section class="settings-panel personal-data">
+        <p class="eyebrow">ПРО ТЕБЕ</p><h2>Особисті дані</h2><p class="field-hint">Редагуй нікнейм, ім’я та прізвище й розкажи про свої кіновподобання. Email використовується для входу.</p>
+        <button id="details-edit" class="cancel-edit" type="button">Редагувати дані</button>
+        <form class="edit-form" id="edit-form" hidden novalidate>
+          <label>Нікнейм<input id="profile-name-input" type="text" minlength="2" maxlength="40" required autocomplete="nickname" placeholder="Наприклад, cinephile" /></label>
+          <label>Ім’я та прізвище <span class="field-hint">Необов’язково, до 100 символів</span><input id="profile-full-name-input" type="text" maxlength="100" autocomplete="name" placeholder="Наприклад, Данило Тараненко" /></label>
+          <label>Про мої кіновподобання <span class="field-hint">Необов’язково, до 300 символів</span><textarea id="profile-bio-input" rows="3" maxlength="300"></textarea></label>
+          <div><button class="save-profile" type="submit">Зберегти зміни</button><button class="cancel-edit" type="button">Скасувати</button></div>
+          <p class="profile-message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+      <section id="avatar-panel" class="settings-panel" aria-labelledby="avatar-title">
+        <p class="eyebrow">ТВІЙ ОБРАЗ</p><h2 id="avatar-title">Аватар профілю</h2>
+        <p class="field-hint">JPG або PNG до 2 МБ, 32–4096 пікселів по кожній стороні, до 16 млн пікселів. Видимий лише тобі.</p>
+        <label class="avatar-picker" for="avatar-file">Обрати або замінити зображення<input id="avatar-file" type="file" accept="image/png,image/jpeg" aria-describedby="avatar-message" /></label>
+        <div id="avatar-draft" class="avatar-draft" hidden><img id="avatar-preview" alt="Попередній перегляд вибраного аватара" /><div><p id="avatar-filename"></p><p class="field-hint">Попередній перегляд · ще не збережено</p></div></div>
+        <progress id="avatar-progress" max="100" value="0" hidden aria-label="Передавання аватара"></progress>
+        <p id="avatar-message" role="status" aria-live="polite"></p>
+        <div class="review-actions"><button id="save-avatar" class="save-profile" type="button" hidden>Зберегти аватар</button><button id="cancel-avatar" class="cancel-edit" type="button" hidden>Скасувати вибір</button><button id="delete-avatar" class="cancel-edit" type="button" hidden>Видалити аватар</button></div>
+      </section>
+    </section>
+    <section id="profile-settings" class="settings-panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <p class="eyebrow">ЗРУЧНО САМЕ ТОБІ</p><h2>Налаштування перегляду</h2>
+      <form id="settings-form">
+        <label class="setting-row"><span><strong>Показувати оцінки</strong><small>Власна оцінка на сторінці тайтлу. Вимкни, якщо хочеш обирати без впливу попередніх вражень.</small></span><input id="show-ratings" type="checkbox" /></label>
+        <label class="setting-row"><span><strong>Менше анімацій</strong><small>Вимикає плавне прокручування, переходи й збільшення постерів.</small></span><input id="reduced-motion" type="checkbox" /></label>
+        <div class="review-actions"><button class="save-profile" type="submit">Зберегти налаштування</button><button class="cancel-edit" id="cancel-settings" type="button">Скасувати</button></div>
+        <p id="settings-message" role="status" aria-live="polite"></p>
+      </form>
+      <section class="security-settings" aria-labelledby="security-heading">
+        <p class="eyebrow">БЕЗПЕКА АКАУНТА</p><h3 id="security-heading">Пошта й пароль</h3>
+        <form id="email-change-form" class="security-form" novalidate>
+          <label class="form-field">Нова адреса електронної пошти<input id="new-email" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com" /></label>
+          <label class="form-field">Поточний пароль<input id="email-current-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required /></label>
+          <button class="save-profile" type="submit">Надіслати підтвердження пошти</button><p id="email-change-message" role="status" aria-live="polite"></p>
+        </form>
+        <form id="password-change-form" class="security-form" novalidate>
+          <label class="form-field">Поточний пароль<input id="password-current" type="password" autocomplete="current-password" minlength="8" maxlength="128" required /></label>
+          <label class="form-field">Новий пароль<input id="new-password" type="password" autocomplete="new-password" minlength="8" maxlength="20" required aria-describedby="new-password-hint" /></label>
+          <small id="new-password-hint" class="field-hint">Від 8 до 20 символів. Після зміни потрібно буде увійти знову.</small>
+          <button class="save-profile" type="submit">Змінити пароль</button><p id="password-change-message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+    </section>
+    <section class="signed-out" id="signed-out" hidden><h1>Увійди, щоб відкрити кінощоденник.</h1><a class="primary-button" href="index.html">До входу →</a></section>
+  </main>
+  <script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="profile.js"></script>
+</body>
+</html>

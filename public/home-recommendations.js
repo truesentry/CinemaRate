@@ -1,0 +1,76 @@
+(() => {
+  const carousel = document.querySelector('#watch-carousel');
+  if (!carousel || !Array.isArray(window.CinemaCatalog) || !CinemaCatalog.length) return;
+  const titles = [...CinemaCatalog].sort((a, b) => b.year - a.year || a.ukTitle.localeCompare(b.ukTitle, 'uk'));
+  const typeNames = { movie: 'ФІЛЬМ', series: 'СЕРІАЛ', anime: 'АНІМЕ' };
+  const posterLink = document.querySelector('#watch-poster');
+  const posterArt = document.querySelector('#watch-poster-art');
+  const video = document.querySelector('#watch-trailer-video');
+  const trailerEmpty = document.querySelector('#watch-trailer-empty');
+  let index = 0;
+  let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let hovering = false;
+  let focusing = false;
+
+  function render() {
+    const item = titles[index];
+    const url = `title.html?item=${encodeURIComponent(item.id)}`;
+    posterLink.href = url;
+    posterLink.setAttribute('aria-label', `Відкрити тайтл: ${item.ukTitle}`);
+    posterArt.className = `watch-poster-art palette-${item.palette}`;
+    document.querySelector('#watch-poster-title').textContent = item.title;
+    document.querySelector('#watch-type').textContent = typeNames[item.type] || 'ТАЙТЛ';
+    document.querySelector('#watch-title').textContent = item.ukTitle;
+    document.querySelector('#watch-meta').textContent = `${item.year} · ${item.genre}`;
+    document.querySelector('#watch-open-title').href = url;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    trailerEmpty.querySelector('p').textContent = 'Поки його не додано до цього тайтлу.';
+    if (item.trailerUrl) {
+      video.src = item.trailerUrl;
+      video.hidden = false;
+      trailerEmpty.hidden = true;
+    } else {
+      video.hidden = true;
+      trailerEmpty.hidden = false;
+    }
+  }
+
+  function move(amount) {
+    index = (index + amount + titles.length) % titles.length;
+    render();
+  }
+
+  function syncPauseButton() {
+    const button = document.querySelector('#watch-pause');
+    button.setAttribute('aria-pressed', String(paused));
+    button.textContent = paused ? 'Відновити' : 'Пауза';
+  }
+
+  document.querySelector('#watch-previous').addEventListener('click', () => move(-1));
+  document.querySelector('#watch-next-button').addEventListener('click', () => move(1));
+  document.querySelector('#watch-pause').addEventListener('click', () => { paused = !paused; syncPauseButton(); });
+  carousel.addEventListener('pointerenter', () => { hovering = true; });
+  carousel.addEventListener('pointerleave', () => { hovering = false; });
+  carousel.addEventListener('focusin', () => { focusing = true; });
+  carousel.addEventListener('focusout', event => { if (!carousel.contains(event.relatedTarget)) focusing = false; });
+  video.addEventListener('error', () => {
+    video.hidden = true;
+    trailerEmpty.hidden = false;
+    trailerEmpty.querySelector('p').textContent = 'Не вдалося завантажити відео.';
+  });
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', event => {
+    if (event.matches) { paused = true; syncPauseButton(); }
+  });
+  window.addEventListener('cinemarate:preferences', event => {
+    paused = Boolean(event.detail?.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    syncPauseButton();
+  });
+
+  render();
+  syncPauseButton();
+  window.setInterval(() => {
+    if (!paused && !hovering && !focusing && !document.hidden) move(1);
+  }, 9000);
+})();

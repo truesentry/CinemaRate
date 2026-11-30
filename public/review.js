@@ -1,0 +1,98 @@
+const form = document.querySelector('#review-form');
+const control = name => document.querySelector(`#review-${name}`);
+const fields = ['title', 'type', 'score', 'text', 'watchedOn', 'spoilers', 'season'];
+const submit = document.querySelector('#submit-review');
+const message = control('message');
+let pending = false;
+let attempted = false;
+let requestId = crypto.randomUUID();
+const query = new URLSearchParams(location.search);
+let editId = query.get('edit');
+let baseline;
+let originalReview;
+const blank = () => JSON.stringify({ title: '', type: '', score: null, text: '', watchedOn: '', spoilers: false, season: null });
+function payload() {
+  return { title: control('title').value, type: control('type').value, score: control('score').value === '' ? null : Number(control('score').value), text: control('text').value,
+    watchedOn: control('watchedOn').value, spoilers: control('spoilers').checked, season: control('season').disabled || control('season').value === '' ? null : Number(control('season').value) };
+}
+function dirty() { return JSON.stringify(payload()) !== (baseline || blank()); }
+function seasonState() {
+  const visible = ['series', 'anime'].includes(control('type').value);
+  document.querySelector('#season-field').hidden = !visible;
+  control('season').disabled = !visible;
+  control('season').required = visible;
+  if (!visible) control('season').value = '';
+}
+function showErrors(errors) {
+  fields.forEach(name => { document.querySelector(`#error-${name}`).textContent = errors[name] || ''; control(name).setAttribute('aria-invalid', String(Boolean(errors[name]))); });
+}
+function reset() {
+  form.reset(); attempted = false; requestId = crypto.randomUUID(); seasonState(); showErrors({}); message.textContent = '';
+  baseline = blank();
+}
+function busy(value) {
+  pending = value; form.setAttribute('aria-busy', String(value));
+  form.querySelectorAll('input,select,textarea,button').forEach(element => { element.disabled = value; });
+  if (!value) seasonState();
+  submit.textContent = value ? 'Зберігаємо відгук…' : 'Зберегти відгук →';
+}
+async function load() {
+  control('loading').hidden = false; control('load-error').hidden = true;
+  try {
+    const response = await fetch('/api/auth/me');
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    if (!result.user) { window.location.replace('/?auth=login&next=review'); return; }
+    window.applyPreferences(result.user.settings);
+    if (editId) {
+      const response = await fetch(`/api/reviews/${encodeURIComponent(editId)}`);
+      const result = await response.json();
+      if ([403, 404].includes(response.status)) { document.querySelector('#denied-message').textContent = result.message; control('denied').hidden = false; form.hidden = true; return; }
+      if (!response.ok) throw new Error();
+      const review = result.review;
+      originalReview = review;
+      fields.forEach(name => { if (name === 'spoilers') control(name).checked = review[name]; else control(name).value = review[name] ?? ''; });
+      seasonState(); baseline = JSON.stringify(payload());
+      document.querySelector('.review-main h1').textContent = 'Редагувати відгук';
+    } else {
+      const item = CinemaCatalog.find(item => item.id === query.get('item'));
+      if (item) { control('title').value = item.title; control('type').value = item.type; seasonState(); baseline = JSON.stringify(payload()); }
+    }
+    form.hidden = false;
+  } catch { control('load-error').hidden = false; }
+  finally { control('loading').hidden = true; }
+}
+control('watchedOn').max = ReviewValidation.today();
+control('type').addEventListener('change', () => { seasonState(); if (attempted) showErrors(ReviewValidation.validate(payload()).errors); });
+form.addEventListener('input', () => { message.textContent = ''; if (attempted) showErrors(ReviewValidation.validate(payload()).errors); });
+form.addEventListener('submit', async event => {
+  event.preventDefault(); if (pending) return;
+  attempted = true;
+  const data = payload();
+  const { errors } = ReviewValidation.validate(data); showErrors(errors);
+  if (Object.keys(errors).length) { message.textContent = 'Перевірте позначені поля.'; control(Object.keys(errors)[0]).focus(); return; }
+  busy(true); message.textContent = 'Зберігаємо твої враження…';
+  try {
+    const response = await fetch(editId ? `/api/reviews/${encodeURIComponent(editId)}` : '/api/reviews', { method: editId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, season: data.type === 'movie' ? undefined : data.season, requestId }) });
+    if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Сервер повернув некоректну відповідь. Дані залишилися у формі — спробуйте ще раз.');
+    const result = await response.json();
+    if (!response.ok) { if (result.errors) showErrors(result.errors); throw new Error(response.status === 401 ? 'Сесія завершилася. Увійдіть знову в іншій вкладці та повторіть збереження — чернетка тут залишиться.' : result.message); }
+    reset(); form.hidden = true; editId = null; history.replaceState(null, '', '/review.html');
+    document.querySelector('#saved-review-link').href = `profile.html#review-${result.review.id}`;
+    control('success').hidden = false; control('success').focus();
+  } catch (error) { message.textContent = error instanceof TypeError ? 'Немає з’єднання із сервером. Введені дані залишилися — спробуйте ще раз.' : (error.message || 'Не вдалося зберегти відгук. Спробуйте ще раз.'); }
+  finally { busy(false); }
+});
+document.querySelector('#cancel-review').addEventListener('click', () => {
+  if (pending || (dirty() && !window.confirm(editId ? 'Скасувати незбережені зміни?' : 'Очистити незбережений відгук?'))) return;
+  if (editId && originalReview) {
+    fields.forEach(name => { if (name === 'spoilers') control(name).checked = originalReview[name]; else control(name).value = originalReview[name] ?? ''; });
+    seasonState(); baseline = JSON.stringify(payload()); showErrors({}); message.textContent = ''; return;
+  }
+  reset(); control('title').focus();
+});
+document.querySelector('#another-review').addEventListener('click', () => { location.assign('index.html#popular'); });
+document.querySelector('#retry-review').addEventListener('click', load);
+window.addEventListener('beforeunload', event => { if (dirty() || pending) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
+load();

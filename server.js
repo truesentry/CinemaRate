@@ -1,0 +1,583 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const reviewValidation = require('./public/review-validation');
+const catalog = require('./public/catalog-data');
+const avatarStorage = require('./avatar-storage');
+
+const port = process.env.PORT || 3000;
+const publicDir = path.join(__dirname, 'public');
+const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
+const usersFile = path.join(dataDir, 'users.json');
+const reviewsFile = path.join(dataDir, 'reviews.json');
+const catalogOverridesFile = path.join(dataDir, 'catalog-overrides.json');
+const notificationsFile = path.join(dataDir, 'notifications.json');
+const authTokensFile = path.join(dataDir, 'auth-tokens.json');
+const authRequestLimits = new Map();
+function getReviews() {
+  ensureDataStore();
+  return fs.existsSync(reviewsFile) ? JSON.parse(fs.readFileSync(reviewsFile, 'utf8')) : [];
+}
+
+function getNotifications() {
+  ensureDataStore();
+  if (!fs.existsSync(notificationsFile)) return [];
+  const value = JSON.parse(fs.readFileSync(notificationsFile, 'utf8'));
+  return Array.isArray(value) ? value : [];
+}
+
+function notifyTrailerReviewers(item, eventKey, actorId) {
+  const matchingNames = [item.ukTitle, item.title].filter(Boolean).map(value => value.trim().toLocaleLowerCase('uk'));
+  const recipients = new Set(getReviews().filter(review => matchingNames.includes(String(review.title || '').trim().toLocaleLowerCase('uk'))).map(review => review.userId).filter(userId => userId && userId !== actorId));
+  if (!recipients.size) return;
+  const notifications = getNotifications();
+  const existing = new Set(notifications.map(entry => `${entry.eventKey}:${entry.userId}`));
+  const createdAt = new Date().toISOString();
+  for (const userId of recipients) {
+    if (!userId || existing.has(`${eventKey}:${userId}`)) continue;
+    notifications.push({ id: crypto.randomUUID(), userId, eventKey, titleId: item.id, message: `Для «${item.ukTitle}» додано трейлер.`, createdAt, readAt: null });
+  }
+  saveJsonAtomically(notificationsFile, notifications);
+}
+
+async function handleNotifications(req, res, pathname) {
+  const account = currentUser(req);
+  if (!account) return sendJson(res, 401, { message: 'Увійдіть, щоб переглянути сповіщення.' });
+  const notifications = getNotifications();
+  if (req.method === 'GET' && pathname === '/api/notifications') {
+    const mine = notifications.filter(entry => entry.userId === account.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return sendJson(res, 200, { notifications: mine, unreadCount: mine.filter(entry => !entry.readAt).length });
+  }
+  if (req.method === 'POST' && pathname === '/api/notifications/read-all') {
+    const now = new Date().toISOString();
+    let changed = false;
+    for (const entry of notifications) if (entry.userId === account.id && !entry.readAt) { entry.readAt = now; changed = true; }
+    if (changed) saveJsonAtomically(notificationsFile, notifications);
+    return sendJson(res, 200, { message: 'Усі сповіщення позначено прочитаними.' });
+  }
+  const match = pathname.match(/^\/api\/notifications\/([a-f0-9-]{36})\/read$/i);
+  if (req.method !== 'POST' || !match) return sendJson(res, 405, { message: 'Метод не підтримується.' });
+  const entry = notifications.find(item => item.id === match[1] && item.userId === account.id);
+  if (!entry) return sendJson(res, 404, { message: 'Сповіщення не знайдено.' });
+  if (!entry.readAt) { entry.readAt = new Date().toISOString(); saveJsonAtomically(notificationsFile, notifications); }
+  return sendJson(res, 200, { message: 'Сповіщення прочитано.' });
+}
+
+async function handleReviewItem(req, res, id) {
+  const user = currentUser(req);
+  if (!user) return sendJson(res, 401, { message: 'Увійдіть, щоб працювати з відгуком.' });
+  let reviews = getReviews();
+  let index = reviews.findIndex(item => item.id === id);
+  if (index < 0) return sendJson(res, 404, { message: 'Відгук не знайдено. Можливо, його видалено.' });
+  let review = reviews[index];
+  if (review.userId !== user.id) return sendJson(res, 403, { message: 'Доступ заборонено. Цей відгук належить іншому користувачу.' });
+  if (req.method === 'GET') return sendJson(res, 200, { review });
+  if (!['PATCH', 'DELETE'].includes(req.method)) return sendJson(res, 405, { message: 'Метод не підтримується.' });
+  if (req.method === 'PATCH') {
+    let payload;
+    try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
+    // Re-read after receiving the body so concurrent changes are not overwritten.
+    reviews = getReviews(); index = reviews.findIndex(item => item.id === id); review = reviews[index];
+    if (!review) return sendJson(res, 404, { message: 'Відгук уже видалено.' });
+    if (review.userId !== user.id) return sendJson(res, 403, { message: 'Доступ заборонено.' });
+    const { value, errors } = reviewValidation.validate(payload);
+    if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте позначені поля.', errors });
+    reviews[index] = { ...review, ...value, updatedAt: new Date().toISOString() };
+  } else reviews.splice(index, 1);
+  try { fs.writeFileSync(reviewsFile, JSON.stringify(reviews, null, 2) + '\n', { mode: 0o600 }); }
+  catch { return sendJson(res, 500, { message: 'Зміни не збережено. Спробуйте ще раз.' }); }
+  return sendJson(res, 200, req.method === 'PATCH' ? { review: reviews[index] } : { message: 'Відгук видалено.' });
+}
+
+async function handleReviews(req, res) {
+  const user = currentUser(req);
+  if (!user) return sendJson(res, 401, { message: 'Увійдіть, щоб працювати з відгуками.' });
+  if (req.method === 'GET') return sendJson(res, 200, { reviews: getReviews().filter(item => item.userId === user.id).reverse() });
+  if (req.method !== 'POST') return sendJson(res, 405, { message: 'Метод не підтримується.' });
+  let payload;
+  try { payload = await readJson(req); }
+  catch { return sendJson(res, 400, { message: 'Некоректний або завеликий запит.' }); }
+  const { value, errors } = reviewValidation.validate(payload);
+  if (!/^[a-f0-9-]{36}$/i.test(payload.requestId || '')) return sendJson(res, 400, { message: 'Некоректний ідентифікатор запиту.' });
+  if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте позначені поля.', errors });
+  const reviews = getReviews();
+  const previous = reviews.find(item => item.userId === user.id && item.requestId === payload.requestId);
+  if (previous) {
+    const same = Object.keys(value).every(key => previous[key] === value[key]);
+    return sendJson(res, same ? 200 : 409, same ? { review: previous } : { message: 'Попередній відгук уже збережено. Перевірте профіль або почніть нову чернетку.' });
+  }
+  const review = { id: crypto.randomUUID(), userId: user.id, requestId: payload.requestId, ...value, createdAt: new Date().toISOString() };
+  reviews.push(review);
+  try { fs.writeFileSync(reviewsFile, JSON.stringify(reviews, null, 2) + '\n', { mode: 0o600 }); }
+  catch { return sendJson(res, 500, { message: 'Не вдалося зберегти відгук. Дані у формі залишилися — спробуйте ще раз.' }); }
+  return sendJson(res, 201, { review });
+}
+const sessions = new Map();
+const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000;
+const mimeTypes = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml'
+};
+
+function ensureDataStore() {
+  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+  if (!fs.existsSync(usersFile)) fs.writeFileSync(usersFile, '[]\n', { mode: 0o600 });
+}
+
+function getUsers() {
+  ensureDataStore();
+  return JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+}
+
+function saveUsers(users) {
+  const temporary = usersFile + '.' + crypto.randomUUID() + '.tmp';
+  try { fs.writeFileSync(temporary, `${JSON.stringify(users, null, 2)}\n`, { mode: 0o600 }); fs.renameSync(temporary, usersFile); }
+  catch (error) { try { fs.unlinkSync(temporary); } catch {} throw error; }
+}
+
+function saveJsonAtomically(file, value) {
+  const temporary = file + '.' + crypto.randomUUID() + '.tmp';
+  try { fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 }); fs.renameSync(temporary, file); }
+  catch (error) { try { fs.unlinkSync(temporary); } catch {} throw error; }
+}
+
+function mailConfigured() { return Boolean(process.env.RESEND_API_KEY && process.env.MAIL_FROM); }
+async function sendMail(to, subject, html) {
+  if (!mailConfigured()) throw new Error('EMAIL_NOT_CONFIGURED');
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: process.env.MAIL_FROM, to, subject, html })
+  });
+  if (!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');
+}
+function consumeAuthLimit(key, limit = 5) {
+  const now = Date.now(); const entry = authRequestLimits.get(key);
+  if (!entry || entry.expiresAt < now) { authRequestLimits.set(key, { count: 1, expiresAt: now + 15 * 60 * 1000 }); return true; }
+  if (entry.count >= limit) return false;
+  entry.count += 1; return true;
+}
+function issueAuthToken(record) {
+  const tokens = fs.existsSync(authTokensFile) ? JSON.parse(fs.readFileSync(authTokensFile, 'utf8')) : [];
+  const raw = crypto.randomBytes(32).toString('hex');
+  const recordWithHash = { ...record, tokenHash: crypto.createHash('sha256').update(raw).digest('hex'), expiresAt: Date.now() + 30 * 60 * 1000 };
+  saveJsonAtomically(authTokensFile, [...tokens.filter(item => item.purpose !== record.purpose || item.userId !== record.userId), recordWithHash]);
+  return raw;
+}
+function takeAuthToken(raw, purpose) {
+  if (typeof raw !== 'string' || !/^[a-f0-9]{64}$/.test(raw)) return null;
+  const tokens = fs.existsSync(authTokensFile) ? JSON.parse(fs.readFileSync(authTokensFile, 'utf8')) : [];
+  const hash = crypto.createHash('sha256').update(raw).digest('hex');
+  const index = tokens.findIndex(item => item.purpose === purpose && item.tokenHash === hash && item.expiresAt > Date.now());
+  if (index < 0) return null;
+  const [record] = tokens.splice(index, 1); saveJsonAtomically(authTokensFile, tokens); return record;
+}
+function invalidateSessions(userId) {
+  for (const [token, session] of sessions) if (session.user.id === userId) sessions.delete(token);
+}
+function appOrigin(req) {
+  const configured = process.env.APP_ORIGIN;
+  if (configured) return configured.replace(/\/$/, '');
+  return `http://localhost:${port}`;
+}
+
+function getCatalogOverrides() {
+  ensureDataStore();
+  if (!fs.existsSync(catalogOverridesFile)) return {};
+  const value = JSON.parse(fs.readFileSync(catalogOverridesFile, 'utf8'));
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function getPublicCatalog() {
+  const overrides = getCatalogOverrides();
+  return catalog.map(item => Object.hasOwn(overrides, item.id) ? { ...item, trailerUrl: overrides[item.id] } : item);
+}
+
+function roleOf(user) {
+  const configuredAdmin = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  if (configuredAdmin && user.email.toLowerCase() === configuredAdmin) return 'admin';
+  return user.role === 'producer' ? 'producer' : 'user';
+}
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  return `${salt}:${crypto.scryptSync(password, salt, 64).toString('hex')}`;
+}
+
+function passwordMatches(password, storedHash) {
+  const [salt, hash] = storedHash.split(':');
+  if (!salt || !/^[a-f0-9]{128}$/.test(hash || '')) return false;
+  return crypto.timingSafeEqual(crypto.scryptSync(password, salt, 64), Buffer.from(hash, 'hex'));
+}
+
+function parseCookies(req) {
+  return Object.fromEntries((req.headers.cookie || '').split(';').filter(Boolean).map(cookie => {
+    const divider = cookie.indexOf('=');
+    return [cookie.slice(0, divider).trim(), cookie.slice(divider + 1)];
+  }));
+}
+
+function currentUser(req) {
+  const token = parseCookies(req).cinemaSession;
+  const session = sessions.get(token);
+  if (!session || session.expiresAt < Date.now()) { sessions.delete(token); return null; }
+  const user = getUsers().find(item => item.id === session.user.id);
+  return user ? publicUser(user) : null;
+}
+
+function createSession(req, res, user) {
+  sessions.delete(parseCookies(req).cinemaSession);
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions.set(token, { user, expiresAt: Date.now() + SESSION_DURATION });
+  res.setHeader('Set-Cookie', `cinemaSession=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DURATION / 1000}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+}
+
+function clearSession(req, res) {
+  sessions.delete(parseCookies(req).cinemaSession);
+  res.setHeader('Set-Cookie', `cinemaSession=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+}
+
+function sendJson(res, status, data) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(data));
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    let tooLarge = false;
+    req.on('data', chunk => {
+      if (tooLarge) return;
+      body += chunk;
+      if (Buffer.byteLength(body) > 10000) { tooLarge = true; body = ''; reject(new Error('Завеликий запит')); }
+    });
+    req.on('end', () => {
+      if (tooLarge) return;
+      try {
+        const payload = JSON.parse(body || '{}');
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error();
+        resolve(payload);
+      } catch { reject(new Error('Некоректні дані')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function publicUser(user) {
+  const nickname = user.nickname || user.name;
+  return { id: user.id, name: nickname, nickname, fullName: user.fullName || '', email: user.email, createdAt: user.createdAt,
+    role: roleOf(user),
+    avatarUrl: user.avatar ? `/api/avatars/${user.id}/${user.avatar}` : null,
+    bio: user.bio || '', settings: { showRatings: user.settings?.showRatings ?? true, reducedMotion: user.settings?.reducedMotion ?? false } };
+}
+
+function requireRole(req, res, allowedRoles, message) {
+  const account = currentUser(req);
+  if (!account) { sendJson(res, 401, { message: 'Увійдіть в акаунт.' }); return null; }
+  if (!allowedRoles.includes(account.role)) { sendJson(res, 403, { message: message || 'Недостатньо прав для цієї дії.' }); return null; }
+  return account;
+}
+
+async function handleTrailer(req, res, id) {
+  const account = requireRole(req, res, ['producer', 'admin'], 'Додавати трейлери можуть лише продюсери та адміністратори.');
+  if (!account) return;
+  const item = catalog.find(entry => entry.id === id);
+  if (!item) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
+  if (req.method === 'DELETE') {
+    try {
+      const overrides = getCatalogOverrides();
+      overrides[id] = null;
+      saveJsonAtomically(catalogOverridesFile, overrides);
+      return sendJson(res, 200, { message: 'Трейлер видалено.' });
+    } catch { return sendJson(res, 500, { message: 'Не вдалося видалити трейлер.' }); }
+  }
+  if (req.method !== 'PUT') return sendJson(res, 405, { message: 'Метод не підтримується.' });
+  try {
+    const payload = await readJson(req);
+    const rawUrl = typeof payload.trailerUrl === 'string' ? payload.trailerUrl.trim() : '';
+    let parsedUrl; let savedUrl = '';
+    try { parsedUrl = new URL(rawUrl); } catch {}
+    if (parsedUrl && rawUrl.length <= 2048 && parsedUrl.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password && /\.(mp4|webm)$/i.test(parsedUrl.pathname)) savedUrl = parsedUrl.href;
+    else if (parsedUrl && rawUrl.length <= 2048 && parsedUrl.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password) {
+      const host = parsedUrl.hostname.toLowerCase();
+      let videoId = '';
+      if (host === 'youtu.be') videoId = parsedUrl.pathname.split('/').filter(Boolean)[0] || '';
+      else if (['youtube.com','www.youtube.com','m.youtube.com'].includes(host)) {
+        if (parsedUrl.pathname === '/watch') videoId = parsedUrl.searchParams.get('v') || '';
+        else if (/^\/(shorts|embed)\/[\w-]{11}\/?$/.test(parsedUrl.pathname)) videoId = parsedUrl.pathname.split('/')[2];
+      }
+      if (/^[\w-]{11}$/.test(videoId)) savedUrl = `https://www.youtube-nocookie.com/embed/${videoId}`;
+    }
+    if (!savedUrl) return sendJson(res, 400, { message: 'Вставте HTTPS-посилання на YouTube або пряме посилання на MP4/WebM.' });
+    const overrides = getCatalogOverrides();
+    const isFirstTrailer = !overrides[id];
+    overrides[id] = savedUrl;
+    saveJsonAtomically(catalogOverridesFile, overrides);
+    if (isFirstTrailer) {
+      try { notifyTrailerReviewers(item, `trailer-added:${id}`, account.id); }
+      catch (error) { console.error('Trailer notification creation failed:', error.message); }
+    }
+    return sendJson(res, 200, { trailerUrl: savedUrl, message: 'Трейлер збережено.' });
+  } catch { return sendJson(res, 500, { message: 'Не вдалося зберегти трейлер.' }); }
+}
+
+async function handleAdmin(req, res, pathname) {
+  const account = requireRole(req, res, ['admin'], 'Керування ролями доступне лише адміністратору.');
+  if (!account) return;
+  if (req.method === 'GET' && pathname === '/api/admin/users') {
+    return sendJson(res, 200, { users: getUsers().map(publicUser).sort((a, b) => a.name.localeCompare(b.name, 'uk')) });
+  }
+  const match = pathname.match(/^\/api\/admin\/users\/([a-f0-9-]{36})\/role$/i);
+  if (!match || req.method !== 'PATCH') return sendJson(res, 404, { message: 'Маршрут не знайдено.' });
+  try {
+    const payload = await readJson(req);
+    if (!['user', 'producer'].includes(payload.role)) return sendJson(res, 400, { message: 'Можна призначити лише роль користувача або продюсера.' });
+    const users = getUsers();
+    const user = users.find(entry => entry.id === match[1]);
+    if (!user) return sendJson(res, 404, { message: 'Акаунт не знайдено.' });
+    if (roleOf(user) === 'admin') return sendJson(res, 409, { message: 'Роль адміністратора керується налаштуванням ADMIN_EMAIL.' });
+    user.role = payload.role;
+    saveUsers(users);
+    return sendJson(res, 200, { user: publicUser(user), message: 'Роль оновлено.' });
+  } catch { return sendJson(res, 500, { message: 'Не вдалося оновити роль.' }); }
+}
+
+function refreshSessionUser(req, user) {
+  const token = parseCookies(req).cinemaSession;
+  const session = sessions.get(token);
+  if (session) session.user = publicUser(user);
+}
+
+async function handleApi(req, res, pathname) {
+  if (req.method === 'POST' && pathname === '/api/auth/password-reset/request') {
+    if (!mailConfigured()) return sendJson(res, 503, { message: 'Скидання пароля ще не налаштовано: адміністратору потрібно під’єднати пошту.' });
+    let payload;
+    try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return sendJson(res, 400, { message: 'Вкажіть коректну адресу електронної пошти.' });
+    const ip = req.socket.remoteAddress || 'unknown';
+    if (!consumeAuthLimit(`reset:${ip}`, 10) || !consumeAuthLimit(`reset-email:${email}`, 3)) return sendJson(res, 429, { message: 'Забагато запитів. Спробуйте пізніше.' });
+    const user = getUsers().find(item => item.email === email);
+    if (user) {
+      try {
+        const raw = issueAuthToken({ purpose: 'password-reset', userId: user.id });
+        const link = `${appOrigin(req)}/reset-password.html?token=${raw}`;
+        await sendMail(email, 'Скидання пароля CinemaRate', `<p>Щоб створити новий пароль, перейдіть за посиланням (діє 30 хвилин):</p><p><a href="${link}">Скинути пароль</a></p><p>Якщо ви не надсилали запит, проігноруйте цей лист.</p>`);
+      } catch (error) { console.error('Password reset email delivery failed:', error.message); return sendJson(res, 503, { message: 'Не вдалося надіслати лист. Перевірте налаштування пошти й спробуйте пізніше.' }); }
+    }
+    return sendJson(res, 200, { message: 'Якщо акаунт із цією поштою існує, ми надіслали інструкцію для скидання пароля.' });
+  }
+  if (req.method === 'POST' && pathname === '/api/auth/password-reset/complete') {
+    let payload;
+    try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
+    const password = typeof payload.password === 'string' ? payload.password : '';
+    if (password.length < 8 || password.length > 20) return sendJson(res, 400, { message: 'Пароль має містити від 8 до 20 символів.' });
+    const record = takeAuthToken(payload.token, 'password-reset');
+    if (!record) return sendJson(res, 400, { message: 'Посилання недійсне або вже застаріло. Запросіть нове.' });
+    const users = getUsers(); const user = users.find(item => item.id === record.userId);
+    if (!user) return sendJson(res, 400, { message: 'Акаунт не знайдено. Спробуйте ще раз.' });
+    user.passwordHash = hashPassword(password); saveUsers(users); invalidateSessions(user.id);
+    return sendJson(res, 200, { message: 'Пароль змінено. Тепер увійдіть із новим паролем.' });
+  }
+  if (req.method === 'POST' && pathname === '/api/auth/email-change/request') {
+    const account = currentUser(req);
+    if (!account) return sendJson(res, 401, { message: 'Увійдіть в акаунт.' });
+    if (!mailConfigured()) return sendJson(res, 503, { message: 'Зміну пошти ще не налаштовано: адміністратору потрібно під’єднати пошту.' });
+    let payload;
+    try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    const password = typeof payload.password === 'string' ? payload.password : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return sendJson(res, 400, { message: 'Вкажіть коректну нову адресу електронної пошти.' });
+    if (password.length < 8 || password.length > 128) return sendJson(res, 400, { message: 'Введіть поточний пароль (8–128 символів).' });
+    const users = getUsers(); const user = users.find(item => item.id === account.id);
+    const ip = req.socket.remoteAddress || 'unknown';
+    if (!consumeAuthLimit(`email-change:${ip}`, 5)) return sendJson(res, 429, { message: 'Забагато запитів. Спробуйте пізніше.' });
+    if (!user || !passwordMatches(password, user.passwordHash)) return sendJson(res, 401, { message: 'Поточний пароль неправильний.' });
+    if (email === user.email) return sendJson(res, 400, { message: 'Це вже адреса вашого акаунта.' });
+    if (users.some(item => item.email === email)) return sendJson(res, 409, { message: 'Ця адреса вже використовується.' });
+    try {
+      const raw = issueAuthToken({ purpose: 'email-change', userId: user.id, newEmail: email, oldEmail: user.email });
+      const link = `${appOrigin(req)}/confirm-email.html?token=${raw}`;
+      await sendMail(email, 'Підтвердьте нову пошту CinemaRate', `<p>Підтвердьте нову адресу електронної пошти для CinemaRate:</p><p><a href="${link}">Підтвердити пошту</a></p><p>Посилання діє 30 хвилин.</p>`);
+    } catch (error) { console.error('Email change message delivery failed:', error.message); return sendJson(res, 503, { message: 'Не вдалося надіслати лист. Перевірте налаштування пошти й спробуйте пізніше.' }); }
+    try { await sendMail(user.email, 'Запит на зміну пошти CinemaRate', '<p>Для вашого акаунта запросили зміну адреси електронної пошти. Якщо це були не ви, змініть пароль і зверніться до адміністратора.</p>'); }
+    catch (error) { console.error('Old email notification failed:', error.message); }
+    return sendJson(res, 200, { message: 'Надіслали лист із посиланням для підтвердження на нову адресу.' });
+  }
+  if (req.method === 'POST' && pathname === '/api/auth/email-change/confirm') {
+    let payload;
+    try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
+    const record = takeAuthToken(payload.token, 'email-change');
+    if (!record) return sendJson(res, 400, { message: 'Посилання недійсне або вже застаріло. Запросіть нове.' });
+    const users = getUsers(); const user = users.find(item => item.id === record.userId);
+    if (!user) return sendJson(res, 400, { message: 'Акаунт не знайдено.' });
+    if (users.some(item => item.id !== user.id && item.email === record.newEmail)) return sendJson(res, 409, { message: 'Ця адреса вже використовується. Запросіть підтвердження іншої пошти.' });
+    user.email = record.newEmail; saveUsers(users); invalidateSessions(user.id); clearSession(req, res);
+    try { await sendMail(record.oldEmail, 'Пошту CinemaRate змінено', '<p>Адресу електронної пошти вашого акаунта CinemaRate змінено. Якщо це були не ви, зверніться до адміністратора.</p>'); } catch (error) { console.error('Old address notification failed:', error.message); }
+    return sendJson(res, 200, { message: 'Пошту підтверджено й оновлено. Увійдіть із новою адресою.' });
+  }
+  if (req.method === 'PATCH' && pathname === '/api/auth/password') {
+    const account = currentUser(req);
+    if (!account) return sendJson(res, 401, { message: 'Увійдіть в акаунт.' });
+    let payload;
+    try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
+    const currentPassword = typeof payload.currentPassword === 'string' ? payload.currentPassword : '';
+    const password = typeof payload.password === 'string' ? payload.password : '';
+    if (currentPassword.length < 8 || currentPassword.length > 128) return sendJson(res, 400, { message: 'Поточний пароль має містити від 8 до 128 символів.' });
+    if (password.length < 8 || password.length > 20) return sendJson(res, 400, { message: 'Новий пароль має містити від 8 до 20 символів.' });
+    const users = getUsers(); const user = users.find(item => item.id === account.id);
+    if (!consumeAuthLimit(`password-change:${account.id}`, 8)) return sendJson(res, 429, { message: 'Забагато спроб. Спробуйте пізніше.' });
+    if (!user || !passwordMatches(currentPassword, user.passwordHash)) return sendJson(res, 401, { message: 'Поточний пароль неправильний.' });
+    user.passwordHash = hashPassword(password); saveUsers(users); invalidateSessions(user.id); clearSession(req, res);
+    return sendJson(res, 200, { message: 'Пароль змінено. Увійдіть із новим паролем.' });
+  }
+  if (pathname === '/api/auth/avatar') {
+    const account = currentUser(req);
+    if (!account) return sendJson(res, 401, { message: 'Увійдіть, щоб змінити аватар.' });
+    if (!['PUT', 'DELETE'].includes(req.method)) return sendJson(res, 405, { message: 'Метод не підтримується.' });
+    try {
+      const buffer = req.method === 'PUT' ? await avatarStorage.readImage(req) : null;
+      // Load fresh data after upload/decode to preserve simultaneous profile changes.
+      const active = currentUser(req);
+      if (!active || active.id !== account.id) return sendJson(res, 401, { message: 'Сесія завершилася. Увійдіть знову.' });
+      const users = getUsers(); const user = users.find(item => item.id === account.id);
+      if (req.method === 'PUT') avatarStorage.saveAvatar(dataDir, user, buffer, saveUsers, users);
+      else { const previous = user.avatar; delete user.avatar; saveUsers(users); avatarStorage.removeFile(path.join(dataDir, 'avatars'), previous); }
+      return sendJson(res, 200, { user: publicUser(user), message: buffer ? 'Аватар збережено.' : 'Аватар видалено.' });
+    } catch (error) { return sendJson(res, error.status || 500, { message: error.status ? error.message : 'Не вдалося зберегти аватар. Спробуйте ще раз.' }); }
+  }
+  if (req.method === 'GET' && pathname === '/api/auth/me') return sendJson(res, 200, { user: currentUser(req) });
+  if (req.method === 'POST' && pathname === '/api/auth/logout') {
+    clearSession(req, res);
+    return sendJson(res, 200, { message: 'Ви вийшли з акаунта.' });
+  }
+  if (req.method === 'PATCH' && pathname === '/api/auth/profile') {
+    const sessionUser = currentUser(req);
+    if (!sessionUser) return sendJson(res, 401, { message: 'Увійдіть в акаунт, щоб редагувати профіль.' });
+    try {
+      const payload = await readJson(req);
+      const nickname = String(payload.nickname ?? payload.name ?? '').trim().replace(/\s+/g, ' ');
+      const fullName = typeof payload.fullName === 'string' ? payload.fullName.trim().replace(/\s+/g, ' ') : '';
+      const { bio = '' } = payload;
+      if (nickname.length < 2 || nickname.length > 40) return sendJson(res, 400, { message: 'Нікнейм має містити від 2 до 40 символів.' });
+      if (fullName.length > 100) return sendJson(res, 400, { message: 'ПІБ має містити не більше 100 символів.' });
+      if (typeof bio !== 'string' || bio.trim().length > 300) return sendJson(res, 400, { message: 'Опис має містити не більше 300 символів.' });
+      const users = getUsers();
+      const user = users.find(item => item.id === sessionUser.id);
+      if (!user) return sendJson(res, 401, { message: 'Сесію не знайдено. Увійдіть ще раз.' });
+      user.name = nickname;
+      user.nickname = nickname;
+      user.fullName = fullName;
+      user.bio = bio.trim();
+      saveUsers(users);
+      refreshSessionUser(req, user);
+      return sendJson(res, 200, { user: publicUser(user), message: 'Профіль оновлено.' });
+    } catch (error) {
+      return sendJson(res, 400, { message: error.message || 'Не вдалося оновити профіль.' });
+    }
+  }
+  if (req.method === 'PATCH' && pathname === '/api/auth/settings') {
+    const account = currentUser(req);
+    if (!account) return sendJson(res, 401, { message: 'Увійдіть, щоб зберегти налаштування.' });
+    try {
+      const settings = await readJson(req);
+      if (typeof settings?.showRatings !== 'boolean' || typeof settings?.reducedMotion !== 'boolean') return sendJson(res, 400, { message: 'Некоректні налаштування.' });
+      const users = getUsers();
+      const user = users.find(item => item.id === account.id);
+      user.settings = { showRatings: settings.showRatings, reducedMotion: settings.reducedMotion };
+      saveUsers(users);
+      return sendJson(res, 200, { user: publicUser(user), message: 'Налаштування збережено.' });
+    } catch { return sendJson(res, 500, { message: 'Не вдалося зберегти налаштування. Спробуйте ще раз.' }); }
+  }
+  if (req.method !== 'POST' || !['/api/auth/register', '/api/auth/login'].includes(pathname)) return sendJson(res, 404, { message: 'Маршрут не знайдено.' });
+
+  try {
+    const payload = await readJson(req);
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    const password = typeof payload.password === 'string' ? payload.password : '';
+    const users = getUsers();
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(res, 400, { message: 'Вкажіть коректну адресу електронної пошти.' });
+    const limit = pathname === '/api/auth/register' ? 20 : 128;
+    if (password.length < 8 || password.length > limit) return sendJson(res, 400, { message: `Пароль має містити від 8 до ${limit} символів.` });
+
+    if (pathname === '/api/auth/register') {
+      const name = String(payload.name || '').trim().replace(/\s+/g, ' ');
+      if (name.length < 2 || name.length > 40) return sendJson(res, 400, { message: 'Нікнейм має містити від 2 до 40 символів.' });
+      if (users.some(user => user.email === email)) return sendJson(res, 409, { message: 'Цей email уже зареєстрований. Спробуйте увійти.' });
+      const user = { id: crypto.randomUUID(), name, nickname: name, fullName: '', email, passwordHash: hashPassword(password), role: 'user', createdAt: new Date().toISOString() };
+      users.push(user);
+      saveUsers(users);
+      const safeUser = publicUser(user);
+      createSession(req, res, safeUser);
+      return sendJson(res, 201, { user: safeUser, message: 'Акаунт успішно створено.' });
+    }
+
+    const user = users.find(item => item.email === email);
+    if (!user || !passwordMatches(password, user.passwordHash)) return sendJson(res, 401, { message: 'Неправильний email або пароль.' });
+    const safeUser = publicUser(user);
+    createSession(req, res, safeUser);
+    return sendJson(res, 200, { user: safeUser, message: `Раді знову бачити, ${safeUser.name}!` });
+  } catch (error) {
+    return sendJson(res, 400, { message: error.message || 'Не вдалося обробити запит.' });
+  }
+}
+
+http.createServer(async (req, res) => {
+  try {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  if (req.method === 'GET' && url.pathname === '/catalog-data.js') {
+    const payload = JSON.stringify(getPublicCatalog()).replace(/</g, '\\u003c');
+    res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(`globalThis.CinemaCatalog=${payload};`);
+  }
+  const trailerRoute = url.pathname.match(/^\/api\/titles\/([a-z0-9-]+)\/trailer$/i);
+  if (trailerRoute) return await handleTrailer(req, res, trailerRoute[1]);
+  if (url.pathname === '/api/notifications' || url.pathname === '/api/notifications/read-all' || /^\/api\/notifications\/[a-f0-9-]{36}\/read$/i.test(url.pathname)) return await handleNotifications(req, res, url.pathname);
+  if (url.pathname === '/api/admin/users' || /^\/api\/admin\/users\/[a-f0-9-]{36}\/role$/i.test(url.pathname)) return await handleAdmin(req, res, url.pathname);
+  const avatarRoute = url.pathname.match(/^\/api\/avatars\/([a-f0-9-]{36})\/([a-f0-9-]{36}\.webp)$/i);
+  if (avatarRoute) {
+    const account = currentUser(req);
+    if (!account) return sendJson(res, 401, { message: 'Потрібен вхід.' });
+    if (account.id !== avatarRoute[1]) return sendJson(res, 403, { message: 'Доступ до чужого аватара заборонено.' });
+    if (!['GET', 'HEAD'].includes(req.method)) return sendJson(res, 405, { message: 'Метод не підтримується.' });
+    const user = getUsers().find(item => item.id === account.id);
+    if (user.avatar !== avatarRoute[2]) return sendJson(res, 404, { message: 'Аватар відсутній або замінений.' });
+    try {
+      const image = fs.readFileSync(path.join(dataDir, 'avatars', user.avatar));
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(req.method === 'HEAD' ? undefined : image);
+    } catch { return sendJson(res, 404, { message: 'Файл аватара недоступний.' }); }
+  }
+  const reviewItem = url.pathname.match(/^\/api\/reviews\/([a-f0-9-]{36})$/i);
+  if (reviewItem) return await handleReviewItem(req, res, reviewItem[1]);
+  if (url.pathname === '/api/reviews') return await handleReviews(req, res);
+  if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url.pathname);
+  const requestedPath = url.pathname === '/' ? '/index.html' : url.pathname;
+  const safePath = path.normalize(decodeURIComponent(requestedPath)).replace(/^(\.\.[/\\])+/, '');
+  const filePath = path.join(publicDir, safePath);
+  if (!filePath.startsWith(publicDir + path.sep)) return res.writeHead(403).end('Forbidden');
+  if (['profile.html', 'review.html', 'admin.html'].some(file => filePath === path.join(publicDir, file))) {
+    res.setHeader('Cache-Control', 'no-store');
+    const account = currentUser(req);
+    if (!account) {
+      const next = filePath.endsWith('review.html') ? 'review' : filePath.endsWith('admin.html') ? 'admin' : 'profile';
+      const query = new URLSearchParams({ auth: 'login', next });
+      if (/^[a-f0-9-]{36}$/i.test(url.searchParams.get('edit') || '')) query.set('edit', url.searchParams.get('edit'));
+      if (catalog.some(item => item.id === url.searchParams.get('item'))) query.set('item', url.searchParams.get('item'));
+      return res.writeHead(302, { Location: '/?' + query }).end();
+    }
+    if (filePath === path.join(publicDir, 'admin.html') && account.role !== 'admin') {
+      res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+      return res.end('<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Немає доступу — CinemaRate</title><body style="margin:0;padding:12vh 8vw;background:#101012;color:#f5f2ed;font:16px Arial,sans-serif"><p style="color:#d8ff54;letter-spacing:.12em">CINEMARATE</p><h1>Недостатньо прав</h1><p>Керувати ролями може лише адміністратор.</p><a style="color:#d8ff54" href="/profile.html">Повернутися до профілю →</a></body></html>');
+    }
+  }
+  fs.readFile(filePath, (error, data) => {
+    if (error) return res.writeHead(error.code === 'ENOENT' ? 404 : 500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(error.code === 'ENOENT' ? 'Сторінку не знайдено' : 'Помилка сервера');
+    res.writeHead(200, { 'Content-Type': mimeTypes[path.extname(filePath)] || 'application/octet-stream' });
+    res.end(data);
+  });
+  } catch {
+    sendJson(res, 500, { message: 'Сервер не зміг обробити запит. Спробуйте ще раз.' });
+  }
+}).listen(port, () => console.log(`CinemaRate is running at http://localhost:${port}`));

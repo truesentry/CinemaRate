@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="CinemaRate — знаходьте, оцінюйте та обговорюйте улюблене кіно." />
+    <title>CinemaRate — твоя думка має значення</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="redesign.css" />
+  </head>
+  <body>
+    <header class="header">
+      <a class="brand" href="#home" aria-label="CinemaRate, на головну"><span class="brand-mark">C</span><span>CinemaRate</span></a>
+      <button class="menu-toggle" type="button" aria-label="Відкрити каталог" aria-controls="main-nav" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><b>Каталог</b></button>
+      <nav class="nav" id="main-nav" aria-label="Головна навігація">
+        <a class="active" href="#home">Головна</a>
+        <a href="#popular" data-nav-type="movie">Фільми</a>
+        <a href="#popular" data-nav-type="series">Серіали</a>
+        <a href="#popular" data-nav-type="anime">Аніме</a>
+        <a href="#release-calendar">Прем’єри</a>
+      </nav>
+      <div data-header-search class="header-search-slot"></div>
+      <div class="header-actions">
+        <div class="auth-actions">
+          <button class="login" type="button" data-open-auth="login">Увійти</button>
+          <button class="user-menu" type="button" hidden aria-label="Відкрити мій профіль"><span class="user-initial"></span><span class="user-name"></span><span class="chevron">⌄</span></button>
+          <button class="logout-button" type="button" hidden>Вийти</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="home">
+      <section class="hero">
+        <div class="hero-backdrop"></div>
+        <div class="hero-content">
+          <p class="eyebrow">ВИБІР РЕДАКЦІЇ · 2024</p>
+          <h1>Dune:<br /><em>Part Two</em></h1>
+          <div class="meta"><span>2024</span><span>2 год 46 хв</span><span>Фантастика, Пригоди</span></div>
+          <p class="hero-description">Пол Атрід об'єднується з Чані та фременами, щоб помститися змовникам, які зруйнували його родину.</p>
+          <div class="hero-buttons">
+            <a class="primary-button hero-details" href="title.html?item=dune-2">Про тайтл <span>↗</span></a>
+            <a class="hero-catalog-link" href="#popular">Переглянути каталог ↓</a>
+          </div>
+        </div>
+        <div class="hero-pagination" aria-label="Слайди"><button class="current" aria-label="Слайд 1"></button><button aria-label="Слайд 2"></button><button aria-label="Слайд 3"></button></div>
+        <div class="hero-label">CINEMARATE ORIGINALS</div>
+      </section>
+
+      <section id="release-calendar" class="release-calendar section" aria-labelledby="release-heading">
+        <div class="section-heading release-section-heading"><div><p class="eyebrow">КАЛЕНДАР РЕЛІЗІВ</p><h2 id="release-heading">Прем’єри</h2><p>Що виходить у кіно, на стримінгах і в японському ефірі.</p></div><span class="release-region-note">Дати з офіційних анонсів</span></div>
+        <div class="release-toolbar">
+          <div class="release-filters" role="group" aria-label="Фільтр за типом тайтлу">
+            <button type="button" data-release-type="all" aria-pressed="true">Усі</button><button type="button" data-release-type="movie" aria-pressed="false">Фільми</button><button type="button" data-release-type="series" aria-pressed="false">Серіали</button><button type="button" data-release-type="anime" aria-pressed="false">Аніме</button>
+          </div>
+          <div class="release-month-controls"><button id="release-previous" type="button" aria-label="Попередній місяць">←</button><h3 id="release-month-label" aria-live="polite"></h3><button id="release-next" type="button" aria-label="Наступний місяць">→</button><button id="release-today" type="button">Сьогодні</button></div>
+        </div>
+        <div class="release-layout">
+          <div class="release-calendar-card">
+            <div class="release-weekdays" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span></div>
+            <div id="release-grid" class="release-grid" role="group" aria-label="Дні місяця"></div>
+            <p id="release-status" class="release-status" role="status" aria-live="polite"></p>
+          </div>
+          <aside class="release-details" aria-live="polite" aria-label="Релізи вибраного дня">
+            <p class="eyebrow">ВИБРАНИЙ ДЕНЬ</p><h3 id="release-day-heading"></h3><div id="release-day-events" class="release-event-list"></div>
+            <section id="release-month-only-section" class="release-month-only-section" hidden><p class="eyebrow">ДЕНЬ ЩЕ НЕ ОГОЛОШЕНО</p><div id="release-month-only" class="release-event-list"></div></section>
+          </aside>
+        </div>
+      </section>
+
+      <section class="watch-next section" aria-labelledby="watch-next-heading">
+        <div class="watch-next-heading"><div><p class="eyebrow">ПІДБІРКА CINEMARATE</p><h2 id="watch-next-heading">Що подивитися далі</h2><p>Тайтл змінюється автоматично. Перемикай добірку у зручному темпі.</p></div><a href="#popular">Увесь каталог <span>→</span></a></div>
+        <div id="watch-carousel" class="watch-carousel" role="region" aria-roledescription="карусель" aria-label="Рекомендовані тайтли">
+          <a id="watch-poster" class="watch-poster" href="title.html?item=dune-2" aria-label="Відкрити сторінку тайтлу"><span id="watch-poster-art" class="watch-poster-art"><strong id="watch-poster-title"></strong></span></a>
+          <div class="watch-info" aria-live="polite"><p id="watch-type" class="eyebrow"></p><h3 id="watch-title"></h3><p id="watch-meta" class="watch-meta"></p><a id="watch-open-title" class="watch-open-title" href="title.html?item=dune-2">Про тайтл <span>↗</span></a><div class="watch-controls"><button id="watch-previous" type="button" aria-label="Попередній тайтл">←</button><button id="watch-pause" type="button" aria-pressed="false">Пауза</button><button id="watch-next-button" type="button" aria-label="Наступний тайтл">→</button></div></div>
+          <div class="watch-trailer"><video id="watch-trailer-video" controls playsinline preload="none" hidden aria-label="Трейлер рекомендованого тайтлу"></video><div id="watch-trailer-empty" class="watch-trailer-empty"><span class="watch-trailer-play" aria-hidden="true">▶</span><div><strong>Трейлер</strong><p>Поки його не додано до цього тайтлу.</p></div></div></div>
+        </div>
+      </section>
+
+      <section class="news-section section" aria-labelledby="news-heading">
+        <div class="section-heading"><div><p class="eyebrow">ЗІ СВІТУ КІНО ТА АНІМЕ</p><h2 id="news-heading">Останні новини</h2></div><span class="news-updated">Редакційна добірка · 2026</span></div>
+        <div id="news-grid" class="news-grid"></div>
+      </section>
+
+      <section class="trending section" id="popular">
+        <div class="section-heading">
+          <div><p class="eyebrow">ВАРТО ПЕРЕГЛЯНУТИ</p><h2>Популярні історії</h2></div>
+          <button id="clear-catalog" data-clear-discovery class="see-all" type="button">Скинути все <span>↺</span></button>
+        </div>
+        <p class="catalog-note">Відомі фільми, серіали та аніме. Відкрий тайтл, дізнайся про історію та поділися враженнями.</p>
+        <div id="catalog-controls" class="discovery-controls">
+          <div class="catalog-filters" aria-label="Тип контенту"><button type="button" data-catalog-type="all" aria-pressed="true">Усе</button><button type="button" data-catalog-type="movie" aria-pressed="false">Фільми</button><button type="button" data-catalog-type="series" aria-pressed="false">Серіали</button><button type="button" data-catalog-type="anime" aria-pressed="false">Аніме</button></div>
+          <div class="discovery-selects"><label for="catalog-genre">Жанр<select id="catalog-genre"><option value="">Усі жанри</option></select></label><label for="catalog-sort">Сортування<select id="catalog-sort"><option value="newest">Спочатку новіші</option><option value="oldest">Спочатку старіші</option><option value="name-asc">Назва: А → Я</option><option value="name-desc">Назва: Я → А</option></select></label></div>
+          <div id="catalog-active" class="catalog-active" aria-label="Активні умови пошуку"></div>
+        </div>
+        <p id="catalog-status" role="status"></p>
+        <div id="catalog-empty" class="catalog-empty" hidden><span aria-hidden="true">⌕</span><h3>Нічого не знайдено</h3><p>Спробуй іншу назву або прибери зайві фільтри.</p><button data-clear-discovery class="primary-button" type="button">Скинути все</button></div>
+        <div id="catalog-error" class="catalog-empty" hidden role="alert"><h3>Каталог недоступний</h3><p>Не вдалося завантажити дані. Перезавантаж сторінку та спробуй ще раз.</p><button class="primary-button" type="button" onclick="location.reload()">Перезавантажити</button></div>
+        <noscript>Увімкніть JavaScript, щоб переглядати й шукати тайтли.</noscript>
+        <div class="content-grid" id="content-grid"></div>
+      </section>
+
+      <section class="community section">
+        <div class="community-copy">
+          <p class="eyebrow">ТВІЙ КІНОЩОДЕННИК</p>
+          <h2>Кожна історія<br />варта твоєї думки.</h2>
+          <p>Зберігай переглянуте, став оцінки та знаходь людей, чий смак збігається з твоїм.</p>
+          <div class="community-auth-actions"><button class="primary-button" type="button" data-open-auth="register">Створити акаунт <span>→</span></button><button class="community-login" type="button" data-open-auth="login">Уже маєш акаунт? Увійти</button></div>
+        </div>
+        <div class="community-stats">
+          <div class="quote-card"><span class="quote-icon">“</span><p>«Повертаю собі магію кіно — один відгук за раз.»</p><div class="reviewer"><div class="avatar">M</div><span>Марія · Львів</span></div></div>
+          <div class="stat"><strong>12 000<span>+</span></strong><small>відгуків від спільноти</small></div>
+          <div class="stat"><strong>4.8<span>/5</span></strong><small>середня оцінка користувачів</small></div>
+        </div>
+      </section>
+
+      <section class="genres section">
+        <div class="section-heading"><div><p class="eyebrow">ЗНАЙДИ СВОЄ</p><h2>Обери настрій</h2></div></div>
+        <div class="genre-list">
+          <a href="#popular" data-genre="Екшн" class="genre-card genre-action"><span>Екшн</span><b>→</b></a>
+          <a href="#popular" data-genre="Драма" class="genre-card genre-drama"><span>Драма</span><b>→</b></a>
+          <a href="#popular" data-genre="anime" class="genre-card genre-anime"><span>Аніме</span><b>→</b></a>
+          <a href="#popular" data-genre="Комедія" class="genre-card genre-comedy"><span>Комедії</span><b>→</b></a>
+        </div>
+      </section>
+    </main>
+
+    <aside id="guest-toast" class="guest-toast" data-guest-prompt hidden aria-label="Пропозиція створити акаунт">
+      <button class="guest-toast-close" type="button" aria-label="Закрити повідомлення">×</button>
+      <p>Зберігай оцінки та відгуки у власному кінощоденнику.</p>
+      <div><button type="button" data-open-auth="register">Створити акаунт</button><button type="button" data-open-auth="login">Увійти</button></div>
+    </aside>
+
+    <footer class="footer"><a class="brand" href="#home"><span class="brand-mark">C</span><span>CinemaRate</span></a><p>Твоя думка. Твоє кіно.</p><span>© 2026 CinemaRate</span></footer>
+
+    <div class="auth-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <div class="auth-dialog">
+        <button class="close-auth" type="button" aria-label="Закрити">×</button>
+        <div class="auth-brand"><span class="brand-mark">C</span><span>CinemaRate</span></div>
+        <p class="eyebrow" id="auth-kicker">ЛАСКАВО ПРОСИМО</p>
+        <h2 id="auth-title">З поверненням</h2>
+        <p class="auth-subtitle" id="auth-subtitle">Увійдіть, щоб оцінювати та зберігати улюблене кіно.</p>
+        <form id="auth-form" novalidate>
+          <label class="form-field name-field" id="auth-name-field" hidden>Нікнейм<input id="auth-name" name="name" type="text" autocomplete="nickname" minlength="2" maxlength="40" disabled /></label>
+          <label class="form-field">Email<input id="auth-email" name="email" type="email" autocomplete="username" maxlength="254" required placeholder="you@example.com" /></label>
+          <label class="form-field">Пароль<span class="password-control"><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" placeholder="Щонайменше 8 символів" /><button class="password-toggle" type="button" aria-label="Показати пароль" aria-pressed="false">Показати</button></span></label>
+          <button id="forgot-password" class="forgot-password" type="button">Забули пароль?</button>
+          <p id="password-rule" class="field-hint"></p>
+          <p class="form-message" role="status" aria-live="polite"></p>
+          <button class="auth-submit" type="submit">Увійти <span>→</span></button>
+        </form>
+        <p class="auth-switch"><span>Ще не з нами?</span> <button type="button" data-auth-switch>Створити акаунт</button></p>
+      </div>
+    </div>
+    <script src="preferences.js"></script>
+    <script src="catalog-data.js"></script>
+    <script src="release-data.js"></script>
+    <script src="release-calendar.js"></script>
+    <script src="home-recommendations.js"></script>
+    <script src="news-data.js"></script>
+    <script src="news.js"></script>
+    <script src="catalog-search.js"></script>
+    <script src="header-search.js"></script>
+    <script src="catalog-ui.js"></script>
+    <script src="search-suggestions.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

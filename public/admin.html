@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Керування ролями CinemaRate." />
+  <title>Керування CinemaRate</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css" /><link rel="stylesheet" href="redesign.css" />
+</head>
+<body class="profile-page dashboard-page admin-page">
+  <header class="header profile-header">
+    <a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a>
+    <a class="header-catalog" href="index.html#popular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg><span>Каталог</span></a>
+    <div class="header-actions"><a class="back-link" href="profile.html">Мій профіль ↗</a></div>
+  </header>
+  <main class="admin-main">
+    <p class="eyebrow">ПАНЕЛЬ КЕРУВАННЯ</p>
+    <h1>Ролі CinemaRate</h1>
+    <p class="admin-intro">Призначай роль продюсера користувачам, які додають трейлери до каталогу.</p>
+    <p id="admin-status" role="status" aria-live="polite">Завантажуємо список акаунтів…</p>
+    <section id="admin-denied" class="settings-panel" hidden role="alert"><h2>Недостатньо прав</h2><p>Керувати ролями може лише адміністратор.</p><a class="back-link" href="profile.html">Повернутися до профілю →</a></section>
+    <section id="admin-users" class="admin-users" aria-label="Користувачі"></section>
+  </main>
+  <footer class="footer"><a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a><p>Твоя думка. Твоє кіно.</p><span>© 2026 CinemaRate</span></footer>
+  <script src="admin.js"></script>
+</body>
+</html>
