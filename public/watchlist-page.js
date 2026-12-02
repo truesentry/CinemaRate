@@ -5,7 +5,7 @@
   const plural = (value, forms) => { const n=value%100;const d=value%10;return forms[n>=11&&n<=14?2:d===1?0:d>=2&&d<=4?1:2]; };
   async function render(force = false) {
     $('#watchlist-error').hidden = true;
-    $('#watchlist-status').textContent = 'Завантажуємо Watchlist…';
+    $('#watchlist-status').textContent = localeKey()==='en'?'Loading your Watchlist…':'Завантажуємо список перегляду…';
     try {
       const items = await window.CinemaWatchlist.load(force);
       $('#watchlist-items').replaceChildren(...items.map(entry => {
@@ -23,7 +23,7 @@
       }));
       const empty = items.length === 0;
       $('#watchlist-empty').hidden = !empty;
-      $('#watchlist-status').textContent = empty ? '' : localeKey()==='en'?`In your Watchlist: ${items.length} ${items.length===1?'title':'titles'}`:`У Watchlist: ${items.length} ${plural(items.length,['тайтл','тайтли','тайтлів'])}`;
+      $('#watchlist-status').textContent = empty ? '' : localeKey()==='en'?`In your Watchlist: ${items.length} ${items.length===1?'title':'titles'}`:`У списку перегляду: ${items.length} ${plural(items.length,['тайтл','тайтли','тайтлів'])}`;
     } catch (error) {
       $('#watchlist-status').textContent = '';
       $('#watchlist-error-copy').textContent = error.message || 'Перевір з’єднання та спробуй ще раз.';

@@ -227,6 +227,7 @@ button:not(.rating-choice),a.primary-button,.secondary-button,.cancel-edit { tra
   .community-form-bottom { align-items:flex-start; flex-direction:column; gap:8px; }
   .community-spoiler { min-height:30px; }
 }
+
 @media(max-width:480px) { .news-page-grid { grid-template-columns:1fr; }.header-notification-panel { right:26px; }.community-review-card { padding:13px; }.community-form-heading h3 { font-size:20px; }.footer-site-links { white-space:normal; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; } }
 .header { display:grid; grid-template-columns:165px 100px minmax(100px,1fr) 200px; justify-content:initial; column-gap:24px; }
@@ -536,4 +537,193 @@ button:not(.rating-choice),a.primary-button,.secondary-button,.cancel-edit { tra
   .profile-edit-heading { padding:23px 19px; }
   .profile-back-button { margin-bottom:21px; }
   .watchlist-toast { right:14px; bottom:14px; }
+}
+
+/* Align the shared header controls and keep legacy sign-out links out of the bar. */
+.header {
+  grid-template-columns:max-content max-content minmax(0,1fr) max-content;
+  column-gap:clamp(12px,1.5vw,24px);
+}
+.header > .brand { min-width:0; }
+.header > .header-search-slot { min-width:0; width:100%; }
+.header > .header-actions {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  min-width:0;
+  gap:clamp(7px,.8vw,12px);
+}
+.header .logout-button,
+.header #admin-link { display:none!important; }
+.header-actions > .header-watchlist { order:1; }
+.header-actions > .header-notification-button { order:2; }
+.header-actions > .language-switch { order:3; }
+.header-actions > .auth-actions,
+.header-actions > .login,
+.header-actions > #header-account,
+.header-actions > .back-link,
+.header-actions > .account-menu { order:5; }
+.header .header-watchlist { min-height:38px; padding:8px 11px; border-radius:7px; }
+.header .header-notification-button { width:38px; height:38px; flex-basis:38px; border-radius:50%; }
+.header .account-menu-trigger { min-height:38px; }
+.header .logout-button:not([hidden]) { display:none!important; }
+
+/* A single field system keeps forms aligned across account, review, search, and admin pages. */
+main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+main select,
+main textarea,
+.auth-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+.auth-dialog select,
+.auth-dialog textarea {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  padding:10px 13px;
+  border:1px solid #414145;
+  border-radius:7px;
+  background:#111113;
+  color:var(--text);
+  font:14px/1.4 var(--sans);
+  outline:none;
+  transition:border-color .16s,box-shadow .16s,background-color .16s;
+}
+main textarea,
+.auth-dialog textarea { min-height:116px; padding-top:11px; padding-bottom:11px; line-height:1.55; resize:vertical; }
+main input:focus-visible,
+main select:focus-visible,
+main textarea:focus-visible,
+.auth-dialog input:focus-visible,
+.auth-dialog select:focus-visible,
+.auth-dialog textarea:focus-visible {
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px #d8ff5422;
+}
+main input[aria-invalid="true"],
+main select[aria-invalid="true"],
+main textarea[aria-invalid="true"] { border-color:#ff9185; }
+main .review-field,
+main .form-field,
+main .manager-form label,
+main .edit-form label,
+main .community-field { min-width:0; line-height:1.45; }
+main .review-field { justify-content:flex-start; }
+main .manager-form { align-items:start; }
+main .review-columns > *,
+main .manager-form > * { min-width:0; }
+
+@media(max-width:760px) {
+  .header {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:36px 28px 42px;
+    column-gap:7px;
+    row-gap:8px;
+    height:auto;
+    min-height:0;
+    padding:12px 14px;
+  }
+  .header > .brand { grid-column:1; grid-row:1; font-size:16px; gap:7px; }
+  .header > .brand .brand-mark { width:29px; height:29px; }
+  .header > .menu-toggle,
+  .header > .header-catalog { grid-column:1; grid-row:2; justify-self:start; height:28px; margin:0; }
+  .header > .header-actions { grid-column:2; grid-row:1; min-width:0; max-width:none; gap:6px; }
+  .header > .header-search-slot { grid-column:1/-1; grid-row:3; width:100%; }
+  .header .header-watchlist span { display:none; }
+  .header .header-watchlist { width:34px; min-width:34px; height:34px; min-height:34px; padding:7px; }
+  .header .header-notification-button { width:34px; height:34px; flex-basis:34px; padding:7px; }
+  .header .account-menu-trigger { width:36px; min-height:34px; }
+  .header .language-switch select { min-width:42px; height:32px; padding:0 4px; }
+  .header .nav { top:100%; right:14px; left:14px; }
+  .header .header-search { height:42px; }
+  .header .header-search input { min-height:0; height:100%; padding:8px 10px; font-size:16px; }
+  .header .header-search select { min-height:0; height:100%; max-width:86px; padding:0 7px; font-size:12px; }
+}
+@media(max-width:380px) {
+  .header { padding-right:12px; padding-left:12px; column-gap:5px; }
+  .header > .brand { gap:5px; font-size:14px; }
+  .header > .brand .brand-mark { width:26px; height:26px; }
+  .header > .header-actions { gap:4px; }
+  .header .header-watchlist { width:29px; min-width:29px; height:30px; min-height:30px; padding:5px; }
+  .header .header-notification-button { width:30px; height:30px; flex-basis:30px; padding:5px; }
+  .header .account-menu-trigger { width:32px; min-height:30px; }
+  .header .language-switch select { min-width:38px; height:30px; font-size:9px; }
+}
+.auth-dialog .password-control input { padding-right:82px; }
+
+/* Raise specificity above older page-specific field rules so every form gets the same shape. */
+main .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+main .review-field input,
+main .review-field select,
+main .review-field textarea,
+main .community-field input,
+main .community-field select,
+main .community-field textarea,
+main .manager-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+main .manager-form select,
+main .manager-form textarea,
+main .security-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+main .security-form select,
+main .security-form textarea,
+main .trailer-editor input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+main .edit-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+main .edit-form select,
+main .edit-form textarea,
+main .discovery-search input,
+main .discovery-selects select,
+main .release-extra-controls input,
+main .release-market-label select,
+main .top-ranking-heading select,
+main .manager-search {
+  box-sizing:border-box;
+  min-height:44px;
+  padding:10px 13px;
+  border:1px solid #414145;
+  border-radius:7px;
+  background:#111113;
+  color:var(--text);
+  font:14px/1.4 var(--sans);
+}
+main .profile-details-panel .edit-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+main .profile-details-panel .edit-form textarea {
+  min-height:44px;
+  padding:10px 13px;
+  border:1px solid #414145;
+  border-radius:7px;
+  background:#111113;
+  color:var(--text);
+  font:14px/1.4 var(--sans);
+}
+main .profile-details-panel .edit-form textarea,
+main .review-field textarea,
+main .community-field textarea,
+main .manager-form textarea,
+main .security-form textarea { min-height:116px; padding-top:11px; padding-bottom:11px; line-height:1.55; resize:vertical; }
+main .release-extra-controls input { width:min(230px,45vw); }
+main .release-market-label select { width:auto; min-width:112px; max-width:145px; }
+main .top-ranking-heading select { width:auto; min-width:135px; }
+main .manager-form input:focus-visible,
+main .manager-form select:focus-visible,
+main .manager-form textarea:focus-visible,
+main .profile-details-panel .edit-form input:focus-visible,
+main .profile-details-panel .edit-form textarea:focus-visible,
+main .security-form input:focus-visible { border-color:var(--accent); box-shadow:0 0 0 3px #d8ff5422; }
+main .form-field,
+main .review-field,
+main .manager-form label,
+main .edit-form label,
+main .community-field { line-height:1.45; }
+main .field-hint,
+main .field-error,
+main .manager-feedback { overflow-wrap:anywhere; line-height:1.5; }
+@media(max-width:700px) {
+  main .release-extra-controls input { width:100%; }
+}
+@media(max-width:760px) {
+  main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  main select,
+  main textarea,
+  .auth-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  .auth-dialog select,
+  .auth-dialog textarea { font-size:16px; }
 }

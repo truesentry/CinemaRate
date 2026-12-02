@@ -8,7 +8,7 @@
   const toast=document.createElement('div');toast.className='watchlist-toast';toast.hidden=true;toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');
   const toastText=document.createElement('span');const toastClose=document.createElement('button');toastClose.type='button';toastClose.className='watchlist-toast-close';toastClose.setAttribute('aria-label','Закрити повідомлення');toastClose.textContent='×';toast.append(toastText,toastClose);document.body.append(toast);
   toastClose.addEventListener('click',()=>{clearTimeout(toastTimer);toast.hidden=true;});
-  function showToast(saved){toastState=saved;toastText.textContent=window.CinemaI18n?.t(saved?'watchlistAdded':'watchlistRemoved')||(saved?'Тайтл додано до Watchlist.':'Тайтл прибрано з Watchlist.');toast.hidden=false;toast.classList.remove('is-visible');void toast.offsetWidth;toast.classList.add('is-visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.classList.remove('is-visible');setTimeout(()=>{toast.hidden=true;},220);},3800);}
+  function showToast(saved){toastState=saved;toastText.textContent=window.CinemaI18n?.t(saved?'watchlistAdded':'watchlistRemoved')||(saved?'Тайтл додано до списку перегляду.':'Тайтл прибрано зі списку перегляду.');toast.hidden=false;toast.classList.remove('is-visible');void toast.offsetWidth;toast.classList.add('is-visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.classList.remove('is-visible');setTimeout(()=>{toast.hidden=true;},220);},3800);}
   async function load(force=false) {
     if(force)loading=null;
     if(!loading)loading=fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(async ({user})=>{
@@ -16,7 +16,7 @@
       if(!user){entries=[];savedIds=new Set();return entries;}
       const response=await fetch('/api/watchlist',{cache:'no-store'});
       const result=await response.json();
-      if(!response.ok)throw new Error(result.message||'Не вдалося завантажити Watchlist.');
+      if(!response.ok)throw new Error(result.message||'Не вдалося завантажити список перегляду.');
       entries=result.items||[];savedIds=new Set(entries.map(entry=>entry.titleId));return entries;
     });
     return loading;
@@ -24,8 +24,11 @@
   function paint(button) {
     const saved=savedIds.has(button.dataset.watchlistTitle);
     button.setAttribute('aria-pressed',String(saved));button.classList.toggle('is-saved',saved);
-    button.textContent=saved?(button.dataset.removeLabel||'✓ У Watchlist'):(button.dataset.addLabel||'＋ Watchlist');
-    const name=button.dataset.watchlistName||'тайтл';button.setAttribute('aria-label',saved?`Видалити «${name}» з Watchlist`:`Додати «${name}» до Watchlist`);
+    const name=button.dataset.watchlistName||'тайтл';const english=window.CinemaI18n?.language==='en';
+    const savedLabel=button.dataset.removeLabel||'✓ У списку';const addLabel=button.dataset.addLabel||'＋ До списку';
+    const iconOnly=/^[＋+−✓-]$/.test(addLabel)&&/^[＋+−✓-]$/.test(savedLabel);
+    button.textContent=iconOnly?(saved?savedLabel:addLabel):english?(saved?'✓ In Watchlist':'＋ Watchlist'):(saved?'✓ У списку':'＋ До списку');
+    button.setAttribute('aria-label',saved?(english?`Remove “${name}” from Watchlist`:`Видалити «${name}» зі списку перегляду`):(english?`Add “${name}” to Watchlist`:`Додати «${name}» до списку перегляду`));
   }
   function paintAll() { document.querySelectorAll('[data-watchlist-title]').forEach(paint); }
   async function toggle(button) {
@@ -48,6 +51,7 @@
   }
   document.addEventListener('click',event=>{const button=event.target.closest('[data-watchlist-title]');if(!button)return;event.preventDefault();event.stopPropagation();toggle(button);});
   window.CinemaWatchlist={load,has:id=>savedIds.has(id),toggle:button=>toggle(button),paintAll};
+  document.addEventListener('cinemarate:language',()=>paintAll());
   document.addEventListener('cinemarate:language',()=>{if(toastState!==null&&!toast.hidden)toastText.textContent=window.CinemaI18n?.t(toastState?'watchlistAdded':'watchlistRemoved')||'';});
   load().then(paintAll).catch(()=>{});
 })();

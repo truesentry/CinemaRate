@@ -56,7 +56,6 @@ function render() {
   $('#profile-name').textContent = `@${nickname}`;
   $('#profile-full-name').textContent = user.fullName || '';
   $('#profile-full-name').hidden = !user.fullName;
-  $('#admin-link').hidden = !['admin','producer'].includes(user.role);
   $('#profile-bio').textContent = user.bio || 'Розкажіть про улюблені жанри та фільми у своєму профілі.';
   renderJoinedDate();
   window.applyPreferences(user.settings);
@@ -65,7 +64,6 @@ function busy(form, value) {
   saving = value;
   form.setAttribute('aria-busy', String(value));
   form.querySelectorAll('input,textarea,button').forEach(control => { control.disabled = value; });
-  $('.profile-logout').disabled = value;
   $('#open-edit').disabled = value;
   const other = form === editForm ? settingsForm : editForm;
   other.querySelectorAll('input,textarea,button').forEach(control => { control.disabled = value; });
@@ -107,7 +105,7 @@ async function load() {
     if (!result.user) { window.location.replace('/?auth=login&next=profile'); return; }
     user = result.user;
     render(); resetProfile(); resetSettings();
-    ['#profile-content', '#profile-stats', '#profile-tabs', '.profile-logout'].forEach(selector => { $(selector).hidden = false; });
+    ['#profile-content', '#profile-stats', '#profile-tabs'].forEach(selector => { $(selector).hidden = false; });
     $('#notifications-panel').hidden = false;
     selectProfileTab(location.hash.slice(1), false);
     loadReviews(); loadNotifications(); loadWatchlistCount();
@@ -221,11 +219,6 @@ passwordChangeForm.addEventListener('submit', async event => {
     const result = await request('/api/auth/password', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentPassword, password }) });
     target.textContent = result.message; passwordChangeForm.reset(); setTimeout(() => { window.location.href = '/?auth=login'; }, 1200);
   } catch (error) { target.textContent = error.message; controls.forEach(control => { control.disabled = false; }); }
-});
-$('.profile-logout').addEventListener('click', async () => {
-  if (!await window.confirmCinemaLogout({ hasUnsavedChanges: dirty() })) return;
-  try { await request('/api/auth/logout', { method: 'POST' }); user = null; window.location.href = 'index.html'; }
-  catch (error) { $('#page-message').textContent = error.message; }
 });
 window.addEventListener('beforeunload', event => { if (dirty() || saving) { event.preventDefault(); event.returnValue = ''; } });
 document.addEventListener('cinemarate:language',()=>{if(user){renderJoinedDate();loadReviews();loadNotifications();}});

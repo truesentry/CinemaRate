@@ -14,7 +14,7 @@
   const popup=document.createElement('nav');popup.className='account-menu-popup';popup.setAttribute('role','menu');popup.setAttribute('aria-label',t('accountMenu','Меню акаунта'));popup.hidden=true;
   const linkItems=[
     ['profile.html','profile','Мій профіль'],
-    ['watchlist.html','watchlist','Мій Watchlist'],
+    ['watchlist.html','watchlist','Мій список перегляду'],
     ['profile.html#my-reviews','ratings','Мої оцінки'],
     ['profile.html#my-reviews','reviews','Мої відгуки'],
     ['profile.html#settings','settings','Налаштування акаунта']
