@@ -32,6 +32,7 @@
         <form id="trailer-editor" class="trailer-editor" hidden>
           <label for="trailer-url">Посилання на YouTube або файл MP4/WebM</label>
           <div><input id="trailer-url" type="url" maxlength="2048" placeholder="https://youtu.be/XXXXXXXXXXX" required /><button class="primary-button" type="submit">Зберегти трейлер</button><button id="remove-trailer" class="cancel-edit" type="button" hidden>Видалити</button></div>
+          <label for="trailer-file">Або завантаж відео з комп’ютера (MP4/WebM, до 100 МБ)</label><input id="trailer-file" type="file" accept="video/mp4,video/webm,.mp4,.webm" />
           <p id="trailer-editor-message" role="status" aria-live="polite"></p>
         </form>
       </section>

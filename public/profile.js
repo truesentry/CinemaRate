@@ -45,7 +45,7 @@ function render() {
   $('#profile-email').textContent = user.email;
   const roleLabels = { user: 'Користувач', producer: 'Продюсер', admin: 'Адміністратор' };
   $('#profile-role').textContent = roleLabels[user.role] || roleLabels.user;
-  $('#admin-link').hidden = user.role !== 'admin';
+  $('#admin-link').hidden = !['admin','producer'].includes(user.role);
   $('#profile-bio').textContent = user.bio || 'Розкажіть про улюблені жанри та фільми у своєму профілі.';
   const date = new Date(user.createdAt);
   $('#member-since').textContent = Number.isNaN(date.getTime()) ? '' : `У спільноті з ${new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' }).format(date)}`;
@@ -198,6 +198,7 @@ passwordChangeForm.addEventListener('submit', async event => {
   } catch (error) { target.textContent = error.message; controls.forEach(control => { control.disabled = false; }); }
 });
 $('.profile-logout').addEventListener('click', async () => {
+  if (!window.confirm('Ви впевнені, що хочете вийти з акаунта?')) return;
   if (dirty() && !window.confirm('Є незбережені зміни. Вийти без збереження?')) return;
   try { await request('/api/auth/logout', { method: 'POST' }); user = null; window.location.href = 'index.html'; }
   catch (error) { $('#page-message').textContent = error.message; }

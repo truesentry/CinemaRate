@@ -6,6 +6,7 @@
   const posterLink = document.querySelector('#watch-poster');
   const posterArt = document.querySelector('#watch-poster-art');
   const video = document.querySelector('#watch-trailer-video');
+  const embed = document.querySelector('#watch-trailer-embed');
   const trailerEmpty = document.querySelector('#watch-trailer-empty');
   let index = 0;
   let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -26,10 +27,11 @@
     video.pause();
     video.removeAttribute('src');
     video.load();
+    embed.removeAttribute('src'); embed.hidden = true;
     trailerEmpty.querySelector('p').textContent = 'Поки його не додано до цього тайтлу.';
     if (item.trailerUrl) {
-      video.src = item.trailerUrl;
-      video.hidden = false;
+      if (/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}$/.test(item.trailerUrl)) { embed.src=item.trailerUrl;embed.hidden=false;video.hidden=true; }
+      else { video.src = item.trailerUrl; video.hidden = false; }
       trailerEmpty.hidden = true;
     } else {
       video.hidden = true;

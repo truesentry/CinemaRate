@@ -16,10 +16,28 @@
   <main class="admin-main">
     <p class="eyebrow">ПАНЕЛЬ КЕРУВАННЯ</p>
     <h1>Ролі CinemaRate</h1>
-    <p class="admin-intro">Призначай роль продюсера користувачам, які додають трейлери до каталогу.</p>
+    <p class="admin-intro">Додавай тайтли й події прем’єр. Адміністратор також може керувати ролями, продюсер — каталогом.</p>
     <p id="admin-status" role="status" aria-live="polite">Завантажуємо список акаунтів…</p>
     <section id="admin-denied" class="settings-panel" hidden role="alert"><h2>Недостатньо прав</h2><p>Керувати ролями може лише адміністратор.</p><a class="back-link" href="profile.html">Повернутися до профілю →</a></section>
-    <section id="admin-users" class="admin-users" aria-label="Користувачі"></section>
+    <section id="content-manager" hidden>
+      <section class="settings-panel manager-section"><p class="eyebrow">КАТАЛОГ</p><h2>Додати тайтл</h2>
+        <form id="new-title-form" class="manager-form" novalidate>
+          <label>Оригінальна назва<input name="title" required minlength="2" maxlength="120" /></label><label>Українська назва<input name="ukTitle" required minlength="2" maxlength="120" /></label>
+          <label>Тип<select name="type" required><option value="">Оберіть тип</option><option value="movie">Фільм</option><option value="series">Серіал</option><option value="anime">Аніме</option></select></label><label>Рік<input name="year" type="number" min="1888" max="2036" required /></label>
+          <label>Жанр<input name="genre" required minlength="2" maxlength="60" /></label><label class="manager-wide">Опис<textarea name="description" required minlength="20" maxlength="1200" rows="3"></textarea></label>
+          <button class="primary-button" type="submit">Додати до каталогу</button><p class="manager-feedback" role="status"></p>
+        </form>
+      </section>
+      <section class="settings-panel manager-section"><p class="eyebrow">ПРЕМ’ЄРИ</p><h2>Додати подію календаря</h2>
+        <form id="new-release-form" class="manager-form" novalidate>
+          <label>Тайтл<select name="titleId" required><option value="">Завантажуємо каталог…</option></select></label><label>Подія<input name="eventLabel" required minlength="3" maxlength="80" placeholder="Прем’єра у кіно" /></label>
+          <label>Точна дата<input name="date" type="date" /></label><label>Або місяць<input name="month" type="month" /></label><label>Регіон<select name="market" required><option value="">Оберіть регіон</option><option value="UA">Україна</option><option value="WORLDWIDE">Світовий реліз</option><option value="JP">Японія</option><option value="UNSPECIFIED">Не вказано</option></select></label>
+          <label>Платформа / кінотеатр<input name="platform" maxlength="100" /></label><label class="manager-wide">Посилання на джерело<input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://…" /></label>
+          <button class="primary-button" type="submit">Додати подію</button><p class="manager-feedback" role="status"></p>
+        </form><div id="managed-releases" class="managed-releases"></div>
+      </section>
+    </section>
+    <section id="admin-role-manager" hidden><h2>Користувачі та ролі</h2><div id="admin-users" class="admin-users" aria-label="Користувачі"></div></section>
   </main>
   <footer class="footer"><a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a><p>Твоя думка. Твоє кіно.</p><span>© 2026 CinemaRate</span></footer>
   <script src="admin.js"></script>

@@ -125,6 +125,17 @@ else {
     finally { controls.forEach(control => { control.disabled = false; }); }
   }
   $('#trailer-editor').addEventListener('submit', event => { event.preventDefault(); saveTrailer(); });
+  $('#trailer-file').addEventListener('change', async event => {
+    const file=event.target.files?.[0]; if(!file)return;
+    const message=$('#trailer-editor-message'); message.textContent='';
+    const ext=file.name.toLowerCase().split('.').pop();
+    if(!['mp4','webm'].includes(ext)||!['video/mp4','video/webm'].includes(file.type)){message.textContent='Обери відео MP4 або WebM.';event.target.value='';return;}
+    if(file.size<1||file.size>100*1024*1024){message.textContent='Файл має бути до 100 МБ.';event.target.value='';return;}
+    const controls=[...$('#trailer-editor').querySelectorAll('input,button')];controls.forEach(control=>control.disabled=true);message.textContent='Завантажуємо відео…';
+    try{const response=await fetch(`/api/titles/${encodeURIComponent(item.id)}/trailer`,{method:'POST',headers:{'Content-Type':file.type},body:file});const result=await response.json();if(!response.ok)throw new Error(result.message||'Не вдалося завантажити трейлер.');item.trailerUrl=result.trailerUrl;showTrailer(item.trailerUrl);$('#remove-trailer').hidden=false;$('#trailer-url').value='';message.textContent='Відео завантажено й збережено.';event.target.value='';}
+    catch(error){message.textContent=error.message==='Failed to fetch'?'Не вдалося зв’язатися із сервером. Спробуй ще раз.':error.message;}
+    finally{controls.forEach(control=>control.disabled=false);}
+  });
   $('#remove-trailer').addEventListener('click', () => {
     if (window.confirm('Видалити трейлер цього тайтлу?')) saveTrailer('DELETE');
   });

@@ -39,6 +39,8 @@
   let month = Number(today.slice(5, 7));
   let selectedDate = today;
   let activeType = 'all';
+  let viewMode = 'calendar';
+  let titleQuery = '';
 
   const typeNames = { movie: 'Фільм', series: 'Серіал', anime: 'Аніме' };
   const dateFor = iso => {
@@ -46,7 +48,12 @@
     return new Date(Date.UTC(y, m - 1, d));
   };
   const monthKey = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
-  const filteredEvents = () => events.filter(event => activeType === 'all' || event.type === activeType);
+  const filteredEvents = () => events.filter(event => {
+    if (activeType !== 'all' && event.type !== activeType) return false;
+    if (!titleQuery) return true;
+    const title = titles.get(event.titleId);
+    return `${title.ukTitle} ${title.title}`.toLocaleLowerCase('uk').includes(titleQuery);
+  });
   const exactInMonth = key => filteredEvents().filter(event => event.date?.startsWith(key));
   const undatedInMonth = key => filteredEvents().filter(event => event.month === key);
 
@@ -114,6 +121,13 @@
     $('#release-month-label').textContent = monthFormat.format(new Date(Date.UTC(year, month - 1, 15)));
     $('#release-status').textContent = `У цьому місяці ${monthEvents.length} ${monthEvents.length === 1 ? 'реліз' : monthEvents.length > 1 && monthEvents.length < 5 ? 'релізи' : 'релізів'}.`;
     const cells = [];
+    const listHost=$('#release-list');
+    listHost.replaceChildren();
+    for(const event of [...monthEvents].sort((a,b)=>a.date.localeCompare(b.date)||titles.get(a.titleId).ukTitle.localeCompare(titles.get(b.titleId).ukTitle,'uk'))){
+      const row=eventCard(event);row.classList.add('release-list-item');
+      const dateLabel=document.createElement('time');dateLabel.dateTime=event.date;dateLabel.textContent=longDateFormat.format(dateFor(event.date));row.prepend(dateLabel);listHost.append(row);
+    }
+    grid.hidden=viewMode==='list';listHost.hidden=viewMode!=='list';
 
     for (let index = 0; index < cellCount; index += 1) {
       const dayNumber = index - leadingCells + 1;
@@ -166,6 +180,7 @@
   function render() {
     renderCalendar();
     document.querySelectorAll('[data-release-type]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.releaseType === activeType)));
+    document.querySelectorAll('[data-release-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.releaseView === viewMode)));
   }
 
   $('#release-previous').addEventListener('click', () => {
@@ -187,5 +202,7 @@
     activeType = button.dataset.releaseType;
     render();
   }));
+  $('#release-search').addEventListener('input',event=>{titleQuery=event.target.value.trim().toLocaleLowerCase('uk');render();});
+  document.querySelectorAll('[data-release-view]').forEach(button=>button.addEventListener('click',()=>{viewMode=button.dataset.releaseView;render();}));
   render();
 })();

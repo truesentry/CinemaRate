@@ -55,12 +55,15 @@
           <div class="release-filters" role="group" aria-label="Фільтр за типом тайтлу">
             <button type="button" data-release-type="all" aria-pressed="true">Усі</button><button type="button" data-release-type="movie" aria-pressed="false">Фільми</button><button type="button" data-release-type="series" aria-pressed="false">Серіали</button><button type="button" data-release-type="anime" aria-pressed="false">Аніме</button>
           </div>
+          <div class="release-extra-controls"><label class="release-search-label" for="release-search">Пошук тайтла</label><input id="release-search" type="search" placeholder="Назва тайтла" /></div>
+          <div class="release-view-switch" role="group" aria-label="Вигляд календаря"><button type="button" data-release-view="calendar" aria-pressed="true">Календар</button><button type="button" data-release-view="list" aria-pressed="false">Список</button></div>
           <div class="release-month-controls"><button id="release-previous" type="button" aria-label="Попередній місяць">←</button><h3 id="release-month-label" aria-live="polite"></h3><button id="release-next" type="button" aria-label="Наступний місяць">→</button><button id="release-today" type="button">Сьогодні</button></div>
         </div>
         <div class="release-layout">
           <div class="release-calendar-card">
             <div class="release-weekdays" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span></div>
             <div id="release-grid" class="release-grid" role="group" aria-label="Дні місяця"></div>
+            <div id="release-list" class="release-list" hidden></div>
             <p id="release-status" class="release-status" role="status" aria-live="polite"></p>
           </div>
           <aside class="release-details" aria-live="polite" aria-label="Релізи вибраного дня">
@@ -75,7 +78,7 @@
         <div id="watch-carousel" class="watch-carousel" role="region" aria-roledescription="карусель" aria-label="Рекомендовані тайтли">
           <a id="watch-poster" class="watch-poster" href="title.html?item=dune-2" aria-label="Відкрити сторінку тайтлу"><span id="watch-poster-art" class="watch-poster-art"><strong id="watch-poster-title"></strong></span></a>
           <div class="watch-info" aria-live="polite"><p id="watch-type" class="eyebrow"></p><h3 id="watch-title"></h3><p id="watch-meta" class="watch-meta"></p><a id="watch-open-title" class="watch-open-title" href="title.html?item=dune-2">Про тайтл <span>↗</span></a><div class="watch-controls"><button id="watch-previous" type="button" aria-label="Попередній тайтл">←</button><button id="watch-pause" type="button" aria-pressed="false">Пауза</button><button id="watch-next-button" type="button" aria-label="Наступний тайтл">→</button></div></div>
-          <div class="watch-trailer"><video id="watch-trailer-video" controls playsinline preload="none" hidden aria-label="Трейлер рекомендованого тайтлу"></video><div id="watch-trailer-empty" class="watch-trailer-empty"><span class="watch-trailer-play" aria-hidden="true">▶</span><div><strong>Трейлер</strong><p>Поки його не додано до цього тайтлу.</p></div></div></div>
+          <div class="watch-trailer"><video id="watch-trailer-video" controls playsinline preload="none" hidden aria-label="Трейлер рекомендованого тайтлу"></video><iframe id="watch-trailer-embed" title="Трейлер рекомендованого тайтлу" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" loading="lazy" hidden></iframe><div id="watch-trailer-empty" class="watch-trailer-empty"><span class="watch-trailer-play" aria-hidden="true">▶</span><div><strong>Трейлер</strong><p>Поки його не додано до цього тайтлу.</p></div></div></div>
         </div>
       </section>
 

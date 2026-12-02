@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const reviewValidation = require('./public/review-validation');
 const catalog = require('./public/catalog-data');
+const seededReleases = require('./public/release-data');
 const avatarStorage = require('./avatar-storage');
 
 const port = process.env.PORT || 3000;
@@ -12,6 +13,10 @@ const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
 const usersFile = path.join(dataDir, 'users.json');
 const reviewsFile = path.join(dataDir, 'reviews.json');
 const catalogOverridesFile = path.join(dataDir, 'catalog-overrides.json');
+const customTitlesFile = path.join(dataDir, 'custom-titles.json');
+const releaseOverridesFile = path.join(dataDir, 'release-overrides.json');
+const videosDir = path.join(dataDir, 'trailers');
+const MAX_TRAILER_BYTES = 100 * 1024 * 1024;
 const notificationsFile = path.join(dataDir, 'notifications.json');
 const authTokensFile = path.join(dataDir, 'auth-tokens.json');
 const authRequestLimits = new Map();
@@ -192,7 +197,93 @@ function getCatalogOverrides() {
 
 function getPublicCatalog() {
   const overrides = getCatalogOverrides();
-  return catalog.map(item => Object.hasOwn(overrides, item.id) ? { ...item, trailerUrl: overrides[item.id] } : item);
+  const additions = fs.existsSync(customTitlesFile) ? JSON.parse(fs.readFileSync(customTitlesFile,'utf8')) : [];
+  return [...catalog, ...(Array.isArray(additions) ? additions : [])].map(item => Object.hasOwn(overrides, item.id) ? { ...item, trailerUrl: overrides[item.id] } : item);
+}
+
+function getPublicReleases() {
+  const overrides = fs.existsSync(releaseOverridesFile) ? JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')) : {};
+  const additions = Array.isArray(overrides.additions) ? overrides.additions : [];
+  const changes = overrides.changes && typeof overrides.changes === 'object' ? overrides.changes : {};
+  const removed = new Set(Array.isArray(overrides.removed) ? overrides.removed : []);
+  return [...seededReleases.filter(event => !removed.has(event.id)).map(event => ({...event,...(changes[event.id] || {})})), ...additions];
+}
+
+function isRealReleaseDate(value) {
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const [year,month,day]=value.split('-').map(Number);const date=new Date(Date.UTC(year,month-1,day));
+  return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day;
+}
+
+function removeStoredTrailer(url) {
+  const match=typeof url==='string'&&url.match(/^\/api\/trailers\/([a-f0-9-]{36}\.(?:mp4|webm))$/i);
+  if(match)try{fs.unlinkSync(path.join(videosDir,match[1]));}catch{}
+}
+
+function validateManagedTitle(input) {
+  const value = {
+    title: typeof input.title === 'string' ? input.title.trim() : '',
+    ukTitle: typeof input.ukTitle === 'string' ? input.ukTitle.trim() : '',
+    type: input.type,
+    year: Number(input.year),
+    genre: typeof input.genre === 'string' ? input.genre.trim() : '',
+    description: typeof input.description === 'string' ? input.description.trim() : ''
+  };
+  const errors = {};
+  if (value.title.length < 2 || value.title.length > 120) errors.title = 'Оригінальна назва: 2–120 символів.';
+  if (value.ukTitle.length < 2 || value.ukTitle.length > 120) errors.ukTitle = 'Українська назва: 2–120 символів.';
+  if (!['movie','series','anime'].includes(value.type)) errors.type = 'Оберіть тип тайтлу.';
+  if (!Number.isInteger(value.year) || value.year < 1888 || value.year > new Date().getFullYear()+10) errors.year = 'Перевірте рік.';
+  if (value.genre.length < 2 || value.genre.length > 60) errors.genre = 'Жанр: 2–60 символів.';
+  if (value.description.length < 20 || value.description.length > 1200) errors.description = 'Опис: 20–1200 символів.';
+  return {value,errors};
+}
+
+async function handleContentManagement(req,res,pathname) {
+  const account = requireRole(req,res,['admin','producer'],'Керувати каталогом можуть лише адміністратори та продюсери.');
+  if (!account) return;
+  if (pathname === '/api/manage/titles' && req.method === 'POST') {
+    let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
+    const {value,errors}=validateManagedTitle(payload);
+    if (Object.keys(errors).length) return sendJson(res,400,{message:'Перевірте поля форми.',errors});
+    const id=crypto.randomUUID().replace(/-/g,'');
+    const item={id,title:value.title,ukTitle:value.ukTitle,year:value.year,type:value.type,genre:value.genre,description:value.description,source:'',trailerUrl:null,palette:getPublicCatalog().length%6,credits:[]};
+    const additions=fs.existsSync(customTitlesFile)?JSON.parse(fs.readFileSync(customTitlesFile,'utf8')):[];
+    additions.push(item); saveJsonAtomically(customTitlesFile,additions);
+    return sendJson(res,201,{item,message:'Тайтл додано до каталогу.'});
+  }
+  if (pathname === '/api/manage/releases' && req.method === 'GET') return sendJson(res,200,{releases:getPublicReleases(),titles:getPublicCatalog().map(({id,ukTitle,type})=>({id,ukTitle,type}))});
+  if (pathname === '/api/manage/releases' && req.method === 'POST') {
+    let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
+    const title=getPublicCatalog().find(item=>item.id===payload.titleId);
+    const hasDate=typeof payload.date==='string'&&payload.date.length>0, hasMonth=typeof payload.month==='string'&&payload.month.length>0;
+    const exact=hasDate&&isRealReleaseDate(payload.date);
+    const monthOnly=hasMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(payload.month);
+    let sourceValid=false; try { const u=new URL(payload.sourceUrl); sourceValid=['http:','https:'].includes(u.protocol); } catch {}
+    if (!title || hasDate===hasMonth || (hasDate&&!exact) || (hasMonth&&!monthOnly) || !['UA','WORLDWIDE','JP','UNSPECIFIED'].includes(payload.market) || !['movie','series','anime'].includes(title.type) || typeof payload.eventLabel!=='string' || payload.eventLabel.trim().length<3 || payload.eventLabel.length>80 || typeof payload.platform!=='string' || payload.platform.trim().length>100 || !sourceValid) return sendJson(res,400,{message:'Перевірте тайтл, одну справжню дату або місяць, тип території, назву події та HTTP/HTTPS джерело.'});
+    const db=fs.existsSync(releaseOverridesFile)?JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')):{additions:[],changes:{},removed:[]};
+    const event={id:crypto.randomUUID(),titleId:title.id,...(exact?{date:payload.date}:{month:payload.month}),type:title.type,eventLabel:payload.eventLabel.trim(),market:payload.market,platform:payload.platform.trim(),sourceUrl:payload.sourceUrl.trim()};
+    db.additions.push(event); saveJsonAtomically(releaseOverridesFile,db); return sendJson(res,201,{event,message:'Подію додано.'});
+  }
+  const edit=pathname.match(/^\/api\/manage\/releases\/([a-f0-9-]+)$/i);
+  if (edit && req.method==='PATCH') {
+    let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
+    const title=getPublicCatalog().find(item=>item.id===payload.titleId); const hasDate=typeof payload.date==='string'&&payload.date.length>0,hasMonth=typeof payload.month==='string'&&payload.month.length>0;const exact=hasDate&&isRealReleaseDate(payload.date);const monthOnly=hasMonth&&/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.month);
+    if(!title||hasDate===hasMonth||(hasDate&&!exact)||(hasMonth&&!monthOnly)) return sendJson(res,400,{message:'Оберіть тайтл і вкажіть одну справжню дату або місяць.'});
+    const db=fs.existsSync(releaseOverridesFile)?JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')):{additions:[],changes:{},removed:[]};
+    const original=getPublicReleases().find(item=>item.id===edit[1]); if(!original) return sendJson(res,404,{message:'Подію не знайдено.'});
+    const updated={...original,titleId:title.id,type:title.type,...(exact?{date:payload.date,month:undefined}:{date:undefined,month:payload.month})};
+    if(db.additions.some(item=>item.id===edit[1])) db.additions=db.additions.map(item=>item.id===edit[1]?updated:item); else db.changes[edit[1]]=updated;
+    saveJsonAtomically(releaseOverridesFile,db); return sendJson(res,200,{event:updated,message:'Подію оновлено.'});
+  }
+  const remove=pathname.match(/^\/api\/manage\/releases\/([a-f0-9-]+)$/i);
+  if(remove && req.method==='DELETE') {
+    const db=fs.existsSync(releaseOverridesFile)?JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')):{additions:[],changes:{},removed:[]};
+    if(!getPublicReleases().some(item=>item.id===remove[1])) return sendJson(res,404,{message:'Подію не знайдено.'});
+    db.additions=db.additions.filter(item=>item.id!==remove[1]); delete db.changes[remove[1]]; if(seededReleases.some(item=>item.id===remove[1])&&!db.removed.includes(remove[1])) db.removed.push(remove[1]);
+    saveJsonAtomically(releaseOverridesFile,db); return sendJson(res,200,{message:'Подію видалено.'});
+  }
+  return sendJson(res,405,{message:'Метод не підтримується.'});
 }
 
 function roleOf(user) {
@@ -264,6 +355,10 @@ function readJson(req) {
   });
 }
 
+function readRaw(req,limit) {
+  return new Promise((resolve,reject)=>{const chunks=[];let size=0;req.on('data',chunk=>{size+=chunk.length;if(size>limit){reject(new Error('FILE_TOO_LARGE'));req.destroy();return;}chunks.push(chunk);});req.on('end',()=>resolve(Buffer.concat(chunks)));req.on('error',reject);});
+}
+
 function publicUser(user) {
   const nickname = user.nickname || user.name;
   return { id: user.id, name: nickname, nickname, fullName: user.fullName || '', email: user.email, createdAt: user.createdAt,
@@ -282,15 +377,37 @@ function requireRole(req, res, allowedRoles, message) {
 async function handleTrailer(req, res, id) {
   const account = requireRole(req, res, ['producer', 'admin'], 'Додавати трейлери можуть лише продюсери та адміністратори.');
   if (!account) return;
-  const item = catalog.find(entry => entry.id === id);
+  const item = getPublicCatalog().find(entry => entry.id === id);
   if (!item) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
   if (req.method === 'DELETE') {
     try {
       const overrides = getCatalogOverrides();
+      const previous=overrides[id];
       overrides[id] = null;
       saveJsonAtomically(catalogOverridesFile, overrides);
+      removeStoredTrailer(previous);
       return sendJson(res, 200, { message: 'Трейлер видалено.' });
     } catch { return sendJson(res, 500, { message: 'Не вдалося видалити трейлер.' }); }
+  }
+  if (req.method === 'POST') {
+    const mime=req.headers['content-type'];
+    const ext=mime==='video/mp4'?'.mp4':mime==='video/webm'?'.webm':'';
+    const length=Number(req.headers['content-length']||0);
+    if(!ext)return sendJson(res,400,{message:'Завантажте відео у форматі MP4 або WebM.'});
+    if(length<1||length>MAX_TRAILER_BYTES)return sendJson(res,400,{message:'Файл має бути до 100 МБ.'});
+    try {
+      const bytes=await readRaw(req,MAX_TRAILER_BYTES);
+      if(!bytes.length)return sendJson(res,400,{message:'Файл порожній.'});
+      const validSignature=ext==='.mp4'?(bytes.length>11&&bytes.toString('ascii',4,8)==='ftyp'):(bytes.length>4&&bytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])));
+      if(!validSignature)return sendJson(res,400,{message:'Вміст файлу не відповідає формату MP4 або WebM.'});
+      fs.mkdirSync(videosDir,{recursive:true});
+      const fileName=`${crypto.randomUUID()}${ext}`; fs.writeFileSync(path.join(videosDir,fileName),bytes,{flag:'wx',mode:0o600});
+      const overrides=getCatalogOverrides(); const previous=overrides[id]; const isFirstTrailer=!previous;
+      const trailerUrl=`/api/trailers/${fileName}`; overrides[id]=trailerUrl; saveJsonAtomically(catalogOverridesFile,overrides);
+      removeStoredTrailer(previous);
+      if(isFirstTrailer){try{notifyTrailerReviewers(item,`trailer-added:${id}`,account.id);}catch(error){console.error('Trailer notification creation failed:',error.message);}}
+      return sendJson(res,201,{trailerUrl,message:'Відео завантажено.'});
+    } catch(error){return sendJson(res,error.message==='FILE_TOO_LARGE'?413:500,{message:error.message==='FILE_TOO_LARGE'?'Файл перевищує ліміт 100 МБ.':'Не вдалося завантажити трейлер.'});}
   }
   if (req.method !== 'PUT') return sendJson(res, 405, { message: 'Метод не підтримується.' });
   try {
@@ -311,9 +428,11 @@ async function handleTrailer(req, res, id) {
     }
     if (!savedUrl) return sendJson(res, 400, { message: 'Вставте HTTPS-посилання на YouTube або пряме посилання на MP4/WebM.' });
     const overrides = getCatalogOverrides();
+    const previous=overrides[id];
     const isFirstTrailer = !overrides[id];
     overrides[id] = savedUrl;
     saveJsonAtomically(catalogOverridesFile, overrides);
+    if(previous!==savedUrl)removeStoredTrailer(previous);
     if (isFirstTrailer) {
       try { notifyTrailerReviewers(item, `trailer-added:${id}`, account.id); }
       catch (error) { console.error('Trailer notification creation failed:', error.message); }
@@ -531,8 +650,22 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     return res.end(`globalThis.CinemaCatalog=${payload};`);
   }
+  if (req.method === 'GET' && url.pathname === '/release-data.js') {
+    const payload = JSON.stringify(getPublicReleases()).replace(/</g, '\\u003c');
+    res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(`globalThis.CinemaReleases=${payload};`);
+  }
+  if (url.pathname.startsWith('/api/manage/')) return await handleContentManagement(req,res,url.pathname);
   const trailerRoute = url.pathname.match(/^\/api\/titles\/([a-z0-9-]+)\/trailer$/i);
   if (trailerRoute) return await handleTrailer(req, res, trailerRoute[1]);
+  const storedTrailer=url.pathname.match(/^\/api\/trailers\/([a-f0-9-]{36}\.(?:mp4|webm))$/i);
+  if(storedTrailer){
+    if(!['GET','HEAD'].includes(req.method))return sendJson(res,405,{message:'Метод не підтримується.'});
+    const file=path.join(videosDir,storedTrailer[1]); if(!fs.existsSync(file))return sendJson(res,404,{message:'Відео не знайдено.'});
+    const stat=fs.statSync(file);const type=file.endsWith('.webm')?'video/webm':'video/mp4';const range=req.headers.range;
+    if(range){const match=range.match(/^bytes=(\d*)-(\d*)$/);if(!match)return res.writeHead(416,{'Content-Range':`bytes */${stat.size}`}).end();let start=match[1]?Number(match[1]):Math.max(0,stat.size-Number(match[2]));let end=match[2]?Number(match[2]):stat.size-1;if(start>end||end>=stat.size)return res.writeHead(416,{'Content-Range':`bytes */${stat.size}`}).end();res.writeHead(206,{'Content-Type':type,'Content-Length':end-start+1,'Content-Range':`bytes ${start}-${end}/${stat.size}`,'Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return req.method==='HEAD'?res.end():fs.createReadStream(file,{start,end}).pipe(res);}
+    res.writeHead(200,{'Content-Type':type,'Content-Length':stat.size,'Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return req.method==='HEAD'?res.end():fs.createReadStream(file).pipe(res);
+  }
   if (url.pathname === '/api/notifications' || url.pathname === '/api/notifications/read-all' || /^\/api\/notifications\/[a-f0-9-]{36}\/read$/i.test(url.pathname)) return await handleNotifications(req, res, url.pathname);
   if (url.pathname === '/api/admin/users' || /^\/api\/admin\/users\/[a-f0-9-]{36}\/role$/i.test(url.pathname)) return await handleAdmin(req, res, url.pathname);
   const avatarRoute = url.pathname.match(/^\/api\/avatars\/([a-f0-9-]{36})\/([a-f0-9-]{36}\.webp)$/i);
@@ -564,10 +697,10 @@ http.createServer(async (req, res) => {
       const next = filePath.endsWith('review.html') ? 'review' : filePath.endsWith('admin.html') ? 'admin' : 'profile';
       const query = new URLSearchParams({ auth: 'login', next });
       if (/^[a-f0-9-]{36}$/i.test(url.searchParams.get('edit') || '')) query.set('edit', url.searchParams.get('edit'));
-      if (catalog.some(item => item.id === url.searchParams.get('item'))) query.set('item', url.searchParams.get('item'));
+      if (getPublicCatalog().some(item => item.id === url.searchParams.get('item'))) query.set('item', url.searchParams.get('item'));
       return res.writeHead(302, { Location: '/?' + query }).end();
     }
-    if (filePath === path.join(publicDir, 'admin.html') && account.role !== 'admin') {
+    if (filePath === path.join(publicDir, 'admin.html') && !['admin','producer'].includes(account.role)) {
       res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
       return res.end('<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Немає доступу — CinemaRate</title><body style="margin:0;padding:12vh 8vw;background:#101012;color:#f5f2ed;font:16px Arial,sans-serif"><p style="color:#d8ff54;letter-spacing:.12em">CINEMARATE</p><h1>Недостатньо прав</h1><p>Керувати ролями може лише адміністратор.</p><a style="color:#d8ff54" href="/profile.html">Повернутися до профілю →</a></body></html>');
     }
