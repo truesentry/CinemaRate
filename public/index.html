@@ -35,21 +35,36 @@
     </header>
 
     <main id="home">
-      <section class="hero">
-        <div class="hero-backdrop"></div>
-        <div class="hero-content">
-          <p class="eyebrow">ВИБІР РЕДАКЦІЇ · 2024</p>
-          <h1>Dune:<br /><em>Part Two</em></h1>
-          <div class="meta"><span>2024</span><span>2 год 46 хв</span><span>Фантастика, Пригоди</span></div>
-          <p class="hero-description">Пол Атрід об'єднується з Чані та фременами, щоб помститися змовникам, які зруйнували його родину.</p>
-          <div class="hero-buttons">
-            <a class="primary-button hero-details" href="title.html?item=dune-2">Про тайтл <span>↗</span></a>
-            <a class="hero-catalog-link" href="#popular">Переглянути каталог ↓</a>
-          </div>
+      <section class="hero" aria-label="Рекомендовані тайтли" aria-roledescription="карусель">
+        <div class="hero-layout">
+          <article class="hero-feature" id="hero-feature">
+            <div class="hero-shade" aria-hidden="true"></div>
+            <button id="hero-previous" class="hero-arrow hero-arrow-previous" type="button" aria-label="Попередній тайтл">‹</button>
+            <div class="hero-content">
+              <p class="eyebrow" id="hero-kicker">ВИБІР CINEMARATE</p>
+              <h1 id="hero-title"></h1>
+              <div id="hero-meta" class="hero-meta"></div>
+              <p id="hero-description" class="hero-description"></p>
+              <div class="hero-buttons">
+                <a id="hero-details" class="primary-button hero-details" href="title.html?item=dune-2">Про тайтл <span>↗</span></a>
+                <button id="hero-watchlist" class="hero-watchlist watchlist-toggle" type="button" data-watchlist-title="dune-2" data-add-label="＋ Watchlist" data-remove-label="✓ У Watchlist">＋ Watchlist</button>
+              </div>
+            </div>
+            <a id="hero-poster" class="hero-poster" href="title.html?item=dune-2" aria-label="Відкрити сторінку тайтлу">
+              <span id="hero-poster-art" class="hero-poster-art"><strong id="hero-poster-title"></strong></span>
+              <span class="hero-poster-bookmark" aria-hidden="true">↗</span>
+            </a>
+            <button id="hero-next" class="hero-arrow hero-arrow-next" type="button" aria-label="Наступний тайтл">›</button>
+            <div id="hero-pagination" class="hero-pagination" role="group" aria-label="Обрати тайтл"></div>
+          </article>
+          <aside class="hero-up-next" aria-labelledby="hero-up-next-heading">
+            <div class="hero-up-next-heading"><div><p class="eyebrow">ПІДБІРКА CINEMARATE</p><h2 id="hero-up-next-heading">Дивитися далі</h2></div><span id="hero-slide-count"></span></div>
+            <div id="hero-next-list" class="hero-next-list"></div>
+            <a class="hero-browse-link" href="#popular">Переглянути каталог <span>→</span></a>
+          </aside>
         </div>
-        <div class="hero-pagination" aria-label="Слайди"><button class="current" aria-label="Слайд 1"></button><button aria-label="Слайд 2"></button><button aria-label="Слайд 3"></button></div>
-        <div class="hero-label">CINEMARATE ORIGINALS</div>
       </section>
+      <nav class="hero-shortcuts" aria-label="Швидкий перехід до розділів"><a href="#popular" data-nav-type="movie">Фільми <span>→</span></a><a href="#popular" data-nav-type="series">Серіали <span>→</span></a><a href="#popular" data-nav-type="anime">Аніме <span>→</span></a><a href="top.html">Топ CinemaRate <span>→</span></a><a href="calendar.html">Календар прем’єр <span>→</span></a></nav>
 
       <section id="release-calendar" class="release-calendar section" aria-labelledby="release-heading">
         <div class="section-heading release-section-heading"><div><p class="eyebrow">КАЛЕНДАР РЕЛІЗІВ</p><h2 id="release-heading">Прем’єри</h2><p>Що виходить у кіно, на стримінгах і в японському ефірі.</p></div><a class="see-all" href="calendar.html">Увесь календар <span>→</span></a></div>
@@ -174,6 +189,7 @@
     <script src="header-search.js"></script>
     <script src="catalog-ui.js"></script>
     <script src="watchlist.js"></script>
+    <script src="home-hero.js"></script>
     <script src="search-suggestions.js"></script>
     <script src="logout-confirm.js"></script><script src="app.js"></script><script src="header-notifications.js"></script>
   </body>

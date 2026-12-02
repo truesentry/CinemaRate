@@ -1,0 +1,92 @@
+(() => {
+  const feature = document.querySelector('#hero-feature');
+  if (!feature || !Array.isArray(window.CinemaCatalog)) return;
+  const carousel = document.querySelector('.hero-layout');
+  const labels = { movie: 'ФІЛЬМ', series: 'СЕРІАЛ', anime: 'АНІМЕ' };
+  const featuredIds = ['dune-2', 'demon-slayer', 'interstellar', 'attack-on-titan', 'death-note'];
+  const titles = featuredIds.map(id => CinemaCatalog.find(item => item.id === id)).filter(Boolean);
+  if (!titles.length) return;
+  const backdrops = {
+    'dune-2': 'url("https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=2000&q=85")',
+    'demon-slayer': 'url("https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=2000&q=85")',
+    interstellar: 'url("https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=2000&q=85")',
+    'attack-on-titan': 'url("https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=2000&q=85")',
+    'death-note': 'url("https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=2000&q=85")'
+  };
+  const featureTitle = document.querySelector('#hero-title');
+  const nextList = document.querySelector('#hero-next-list');
+  const pagination = document.querySelector('#hero-pagination');
+  const posterArt = document.querySelector('#hero-poster-art');
+  const watchButton = document.querySelector('#hero-watchlist');
+  let index = 0;
+  let hovering = false;
+  let focusing = false;
+  let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduced-motion');
+
+  function titleLink(item) { return `title.html?item=${encodeURIComponent(item.id)}`; }
+  function renderPagination() {
+    pagination.replaceChildren(...titles.map((item, slideIndex) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'hero-pagination-dot';
+      button.setAttribute('aria-label', `Показати ${item.ukTitle}`);
+      button.setAttribute('aria-pressed', String(slideIndex === index));
+      button.addEventListener('click', () => show(slideIndex));
+      return button;
+    }));
+  }
+  function renderUpNext() {
+    const count = Math.min(3, titles.length - 1);
+    const upcoming = Array.from({ length: count }, (_, offset) => (index + offset + 1) % titles.length);
+    nextList.replaceChildren(...upcoming.map(slideIndex => {
+      const item = titles[slideIndex];
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'hero-next-card';
+      button.addEventListener('click', () => show(slideIndex));
+      const art = document.createElement('span'); art.className = `hero-next-art palette-${item.palette}`;
+      const artName = document.createElement('strong'); artName.textContent = item.title; art.append(artName);
+      const copy = document.createElement('span'); copy.className = 'hero-next-copy';
+      const name = document.createElement('strong'); name.textContent = item.ukTitle;
+      const meta = document.createElement('span'); meta.textContent = `${item.year} · ${labels[item.type] || 'ТАЙТЛ'}`;
+      const action = document.createElement('span'); action.className = 'hero-next-action'; action.textContent = 'Переглянути →';
+      copy.append(name, meta, action); button.append(art, copy); return button;
+    }));
+  }
+  function show(nextIndex) {
+    index = (nextIndex + titles.length) % titles.length;
+    const item = titles[index];
+    const url = titleLink(item);
+    feature.style.setProperty('--hero-image', backdrops[item.id] || 'none');
+    feature.classList.remove('is-changing');
+    void feature.offsetWidth;
+    if (!paused) feature.classList.add('is-changing');
+    document.querySelector('#hero-kicker').textContent = `ВИБІР CINEMARATE · ${labels[item.type] || 'ТАЙТЛ'}`;
+    featureTitle.textContent = item.ukTitle;
+    const meta = document.querySelector('#hero-meta');
+    meta.replaceChildren(...[String(item.year), labels[item.type] || 'Тайтл', item.genre].map(value => {
+      const tag = document.createElement('span'); tag.textContent = value; return tag;
+    }));
+    document.querySelector('#hero-description').textContent = item.description;
+    document.querySelector('#hero-details').href = url;
+    document.querySelector('#hero-poster').href = url;
+    document.querySelector('#hero-poster').setAttribute('aria-label', `Відкрити сторінку «${item.ukTitle}»`);
+    posterArt.className = `hero-poster-art palette-${item.palette}`;
+    document.querySelector('#hero-poster-title').textContent = item.title;
+    watchButton.dataset.watchlistTitle = item.id;
+    watchButton.dataset.watchlistName = item.ukTitle;
+    watchButton.setAttribute('data-add-label', '＋ Watchlist');
+    watchButton.setAttribute('data-remove-label', '✓ У Watchlist');
+    document.querySelector('#hero-slide-count').textContent = `${String(index + 1).padStart(2, '0')} / ${String(titles.length).padStart(2, '0')}`;
+    renderPagination(); renderUpNext();
+    window.CinemaWatchlist?.paintAll();
+  }
+  document.querySelector('#hero-previous').addEventListener('click', () => show(index - 1));
+  document.querySelector('#hero-next').addEventListener('click', () => show(index + 1));
+  carousel.addEventListener('pointerenter', () => { hovering = true; });
+  carousel.addEventListener('pointerleave', () => { hovering = false; });
+  carousel.addEventListener('focusin', () => { focusing = true; });
+  carousel.addEventListener('focusout', event => { if (!carousel.contains(event.relatedTarget)) focusing = false; });
+  const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  motionPreference.addEventListener?.('change', event => { paused = event.matches || document.documentElement.classList.contains('reduced-motion'); });
+  window.addEventListener('cinemarate:preferences', event => { paused = Boolean(event.detail?.reducedMotion || motionPreference.matches); });
+  show(0);
+  window.setInterval(() => { if (!paused && !hovering && !focusing && !document.hidden) show(index + 1); }, 8500);
+})();
