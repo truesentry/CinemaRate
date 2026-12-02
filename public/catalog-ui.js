@@ -26,10 +26,13 @@
     const name = document.createElement('h3'); name.textContent = item.ukTitle;
     const meta = document.createElement('p'); meta.textContent = item.year;
     const genre = document.createElement('span'); genre.className = 'type'; genre.textContent = item.genre; meta.append(genre);
-    link.append(art, name, meta); article.append(link); return article;
+    link.append(art, name, meta);
+    const watchlist=document.createElement('button');watchlist.type='button';watchlist.className='watchlist-toggle watchlist-card-button';watchlist.dataset.watchlistTitle=item.id;watchlist.dataset.watchlistName=item.ukTitle;watchlist.dataset.addLabel='＋';watchlist.dataset.removeLabel='✓';watchlist.setAttribute('aria-label',`Додати «${item.ukTitle}» до Watchlist`);watchlist.textContent='＋';
+    article.append(link,watchlist); return article;
   }
   function render(syncSearch = true) {
     const items = engine.select(data, state); grid.replaceChildren(...items.map(card));
+    window.CinemaWatchlist?.paintAll();
     $('#catalog-status').textContent = `Знайдено ${items.length} із ${data.length}`;
     $('#catalog-empty').hidden = items.length > 0;
     $('#catalog-genre').value = state.genre; $('#catalog-sort').value = state.sort;

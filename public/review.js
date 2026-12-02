@@ -23,6 +23,29 @@ function seasonState() {
   control('season').required = visible;
   if (!visible) control('season').value = '';
 }
+function currentKyivDate() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const part = type => parts.find(entry => entry.type === type).value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+function updateReleaseAvailability() {
+  const title = CinemaCatalog.find(item => item.type === control('type').value && [item.title, item.ukTitle].some(value => value.trim().toLocaleLowerCase('uk') === control('title').value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk')));
+  const notice = document.querySelector('#review-release-notice');
+  const year = Number(currentKyivDate().slice(0, 4));
+  const dates = title ? (window.CinemaReleases || []).filter(event => event.titleId === title.id && /^\d{4}-\d{2}-\d{2}$/.test(event.date || '')).map(event => event.date).sort() : [];
+  const releaseDate = dates[0] || null;
+  const released = title && (title.year < year || Boolean(releaseDate && releaseDate <= currentKyivDate()));
+  if (title && !released) {
+    notice.hidden = false;
+    document.querySelector('#review-release-copy').textContent = releaseDate
+      ? `Залишити оцінку та відгук можна буде після прем’єри — ${new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:'long',year:'numeric'}).format(new Date(`${releaseDate}T12:00:00`))}.`
+      : 'Додай точну дату прем’єри в календарі, щоб відкрити оцінювання після виходу.';
+    submit.disabled = true;
+  } else {
+    notice.hidden = true;
+    submit.disabled = pending;
+  }
+}
 function showErrors(errors) {
   fields.forEach(name => { document.querySelector(`#error-${name}`).textContent = errors[name] || ''; control(name).setAttribute('aria-invalid', String(Boolean(errors[name]))); });
 }
@@ -59,11 +82,14 @@ async function load() {
       if (item) { control('title').value = item.title; control('type').value = item.type; seasonState(); baseline = JSON.stringify(payload()); }
     }
     form.hidden = false;
+    updateReleaseAvailability();
   } catch { control('load-error').hidden = false; }
   finally { control('loading').hidden = true; }
 }
 control('watchedOn').max = ReviewValidation.today();
 control('type').addEventListener('change', () => { seasonState(); if (attempted) showErrors(ReviewValidation.validate(payload()).errors); });
+control('type').addEventListener('change', updateReleaseAvailability);
+control('title').addEventListener('input', updateReleaseAvailability);
 form.addEventListener('input', () => { message.textContent = ''; if (attempted) showErrors(ReviewValidation.validate(payload()).errors); });
 form.addEventListener('submit', async event => {
   event.preventDefault(); if (pending) return;
@@ -82,7 +108,7 @@ form.addEventListener('submit', async event => {
     document.querySelector('#review-success > p:not(.eyebrow)').textContent=data.text?'Оцінка й відгук уже у твоєму профілі.':'Оцінку збережено у твоєму профілі.';
     control('success').hidden = false; control('success').focus();
   } catch (error) { message.textContent = error instanceof TypeError ? 'Немає з’єднання із сервером. Введені дані залишилися — спробуйте ще раз.' : (error.message || 'Не вдалося зберегти відгук. Спробуйте ще раз.'); }
-  finally { busy(false); }
+  finally { busy(false); updateReleaseAvailability(); }
 });
 document.querySelector('#cancel-review').addEventListener('click', () => {
   if (pending || (dirty() && !window.confirm(editId ? 'Скасувати незбережені зміни?' : 'Очистити незбережений відгук?'))) return;

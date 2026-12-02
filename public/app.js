@@ -23,7 +23,7 @@ const authQuery = new URLSearchParams(window.location.search);
 const guestToast = document.querySelector('#guest-toast');
 let guestToastTimer;
 let guestToastHideTimer;
-const nextPage = ['profile', 'review', 'title', 'admin', 'calendar', 'news'].includes(authQuery.get('next')) ? `/${authQuery.get('next')}.html` : null;
+const nextPage = ['profile', 'review', 'title', 'admin', 'calendar', 'news', 'watchlist'].includes(authQuery.get('next')) ? `/${authQuery.get('next')}.html` : null;
 const destination = new URL(nextPage || '/', location.origin);
 if (nextPage === '/review.html' || nextPage === '/title.html') {
   if (/^[a-f0-9-]{36}$/i.test(authQuery.get('edit') || '')) destination.searchParams.set('edit', authQuery.get('edit'));

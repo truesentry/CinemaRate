@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Найкращі фільми, серіали й аніме за оцінками спільноти CinemaRate." />
+  <title>Топ тайтлів — CinemaRate</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css" /><link rel="stylesheet" href="redesign.css" />
+</head>
+<body class="profile-page standalone-page top-page">
+  <header class="header profile-header">
+    <a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a>
+    <a class="header-catalog" href="index.html#popular"><span>Каталог</span></a>
+    <div data-header-search class="header-search-slot"></div>
+    <div class="header-actions"><a id="header-account" class="login" href="/?auth=login">Увійти</a></div>
+  </header>
+  <main class="standalone-main top-main">
+    <section class="top-intro"><p class="eyebrow">ВИБІР СПІЛЬНОТИ</p><h1>Топ 250 CinemaRate</h1><p>Рейтинг формується за оцінками глядачів. До списку потрапляють тайтли, що вже вийшли та мають оцінки.</p></section>
+    <section class="top-ranking" aria-labelledby="top-heading">
+      <div class="top-ranking-heading"><div><p class="eyebrow">РЕЙТИНГ ГЛЯДАЧІВ</p><h2 id="top-heading">Найвище оцінені</h2></div><label for="top-type">Формат<select id="top-type"><option value="all">Усі тайтли</option><option value="movie">Фільми</option><option value="series">Серіали</option><option value="anime">Аніме</option></select></label></div>
+      <p id="top-status" class="top-status" role="status" aria-live="polite">Завантажуємо рейтинг…</p>
+      <div id="top-list" class="top-list"></div>
+      <div id="top-empty" class="top-empty" hidden><h3>Рейтинг поки формується</h3><p>Щойно глядачі оцінять тайтли, вони з’являться тут.</p><a class="primary-button" href="index.html#popular">Обрати тайтл →</a></div>
+      <div id="top-error" class="top-empty" hidden role="alert"><h3>Не вдалося завантажити рейтинг</h3><p>Перевір з’єднання та спробуй ще раз.</p><button id="top-retry" class="cancel-edit" type="button">Спробувати ще раз</button></div>
+    </section>
+  </main>
+  <footer class="footer"><a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a><p><a href="watchlist.html">Watchlist</a> · <a href="calendar.html">Календар прем’єр</a></p><span>© 2026 CinemaRate</span></footer>
+  <script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="top.js"></script><script src="watchlist.js"></script><script src="header-notifications.js"></script>
+</body>
+</html>

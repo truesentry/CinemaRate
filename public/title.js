@@ -84,14 +84,18 @@ async function loadDiary() {
     const aggregateResponse=await fetch(`/api/titles/${encodeURIComponent(item.id)}/reviews`,{cache:'no-store'});
     if(!aggregateResponse.ok)throw new Error();
     const aggregate=await aggregateResponse.json();
+    const released = aggregate.released !== false;
     $('#title-score').textContent=aggregate.averageScore==null?'—':aggregate.averageScore.toFixed(1);
     $('#title-score-hint').textContent=aggregate.ratingCount?`${aggregate.ratingCount} ${ukrainianCount(aggregate.ratingCount,['оцінка','оцінки','оцінок'])} від глядачів`:'Поки що немає оцінок';
     $('#review-count-label').textContent=`${aggregate.reviews.length} ${ukrainianCount(aggregate.reviews.length,['відгук','відгуки','відгуків'])} · ${aggregate.ratingCount} ${ukrainianCount(aggregate.ratingCount,['оцінка','оцінки','оцінок'])}`;
     aggregate.reviews.forEach(review=>$('#title-reviews').append(renderReview(review)));
-    $('#title-no-reviews').hidden=aggregate.reviews.length>0;
-    if(!aggregate.reviews.length){$('#title-no-reviews h3').textContent=aggregate.ratingCount?'Оцінки вже є — додай відгук':'Будь першим, хто оцінить цей тайтл';$('#title-no-reviews p').textContent=aggregate.ratingCount?'Оціни тайтл або поділися враженнями письмово.':'Твоя оцінка та відгук допоможуть іншим глядачам.';}
-    $('#title-guest').hidden=Boolean(user);
-    $('#community-review-form').hidden=!user;
+    $('#title-no-reviews').hidden=aggregate.reviews.length>0||!released;
+    if(!aggregate.reviews.length&&released){$('#title-no-reviews h3').textContent=aggregate.ratingCount?'Оцінки вже є — додай відгук':'Будь першим, хто оцінить цей тайтл';$('#title-no-reviews p').textContent=aggregate.ratingCount?'Оціни тайтл або поділися враженнями письмово.':'Твоя оцінка та відгук допоможуть іншим глядачам.';}
+    $('#review-locked-notice').hidden=released;
+    $('#title-review-link').textContent=released?'Оцінити й написати відгук ↓':'Оцінки після прем’єри ↓';
+    if(!released&&aggregate.releaseDate){const date=new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:'long',year:'numeric'}).format(new Date(`${aggregate.releaseDate}T12:00:00`));$('#review-locked-copy').textContent=`Залишити оцінку та відгук можна буде після прем’єри — ${date}.`;}
+    $('#title-guest').hidden=Boolean(user)||!released;
+    $('#community-review-form').hidden=!user||!released;
     if(user){
       $('#inline-review-title').value=item.title;$('#inline-review-type').value=item.type;$('#inline-review-date').max=ReviewValidation.today();seasonState();
     }
@@ -107,6 +111,8 @@ else {
   $('#title-type').textContent = labels[item.type]; $('#title-name').textContent = item.ukTitle;
   $('#title-original').textContent = item.title; $('#cover-title').textContent = item.title;
   $('#title-cover').classList.add(`palette-${item.palette}`);
+  $('#title-watchlist').dataset.watchlistTitle=item.id;
+  $('#title-watchlist').dataset.watchlistName=item.ukTitle;
   [String(item.year), labels[item.type], item.genre].forEach(value => { const tag = document.createElement('span'); tag.textContent = value; $('#title-tags').append(tag); });
   $('#title-description').textContent = item.description;
   $('#title-cast').hidden = !item.credits?.length;

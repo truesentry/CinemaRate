@@ -2,13 +2,14 @@
   const header = document.querySelector('.header');
   if (!header) return;
   const footer=document.querySelector('.footer');
-  if(footer&&!footer.querySelector('a[href="calendar.html"]')&&!footer.querySelector('a[href="news.html"]')){const links=document.createElement('p');links.className='footer-site-links';links.innerHTML='<a href="calendar.html">Календар прем’єр</a><span aria-hidden="true"> · </span><a href="news.html">Новини</a>';footer.append(links);}
+  if(footer){const destinations=[['top.html','Топ 250',footer.querySelector('a[href="top.html"]')],['/?auth=login&next=watchlist','Watchlist',footer.querySelector('a[href="watchlist.html"],a[href*="next=watchlist"]')]];const missing=destinations.filter(([, ,exists])=>!exists);if(missing.length){const links=document.createElement('p');links.className='footer-site-links';missing.forEach(([href,label],index)=>{if(index){const separator=document.createElement('span');separator.setAttribute('aria-hidden','true');separator.textContent=' · ';links.append(separator);}const anchor=document.createElement('a');anchor.href=href;anchor.textContent=label;links.append(anchor);});footer.append(links);}}
   const actions = header.querySelector('.header-actions') || document.createElement('div');
   if (!actions.classList.contains('header-actions')) { actions.className='header-actions';header.append(actions); }
   const button = document.createElement('button');
   button.type = 'button'; button.className = 'header-notification-button'; button.setAttribute('aria-label', 'Сповіщення'); button.setAttribute('aria-expanded', 'false'); button.setAttribute('aria-controls', 'header-notification-panel');
   button.hidden = true;
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="header-notification-count" hidden></span>';
+  const watchlistLink=document.createElement('a');watchlistLink.className='header-watchlist';watchlistLink.href='/?auth=login&next=watchlist';watchlistLink.setAttribute('aria-label','Відкрити Watchlist');watchlistLink.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-6-4-6 4z"/><path d="M9 8h6M12 5v6"/></svg><span>Watchlist</span>';
   const panel = document.createElement('section'); panel.className = 'header-notification-panel'; panel.id = 'header-notification-panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Сповіщення');
   const heading = document.createElement('div'); heading.className = 'header-notification-heading';
   const title = document.createElement('strong'); title.textContent = 'Сповіщення';
@@ -17,7 +18,7 @@
   const list = document.createElement('div'); list.className = 'header-notification-list'; list.setAttribute('aria-live','polite');
   const empty = document.createElement('p'); empty.className = 'header-notification-empty'; empty.textContent = 'Поки немає сповіщень.';
   const allLink = document.createElement('a'); allLink.className = 'header-notification-all'; allLink.href = 'profile.html#notifications-panel'; allLink.textContent = 'Усі сповіщення →';
-  panel.append(heading,list,empty,allLink); actions.prepend(panel,button);
+  panel.append(heading,list,empty,allLink); actions.prepend(panel,watchlistLink,button);
   let signedIn = false; let loading = false; let previousIds = new Set(); let hideToastTimer;
   const toast = document.createElement('div'); toast.className='notification-toast';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');document.body.append(toast);
   async function loadNotifications(announce = false) {
@@ -46,7 +47,7 @@
   readAll.addEventListener('click',async()=>{readAll.disabled=true;try{await fetch('/api/notifications/read-all',{method:'POST'});await loadNotifications();}finally{readAll.disabled=false;}});
   document.addEventListener('pointerdown',event=>{if(!panel.contains(event.target)&&!button.contains(event.target)){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
-  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{signedIn=Boolean(user);button.hidden=!signedIn;if(signedIn)loadNotifications();}).catch(()=>{});
+  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{signedIn=Boolean(user);button.hidden=!signedIn;if(signedIn){watchlistLink.href='watchlist.html';footer?.querySelector('a[href*="next=watchlist"]')?.setAttribute('href','watchlist.html');loadNotifications();}}).catch(()=>{});
   window.setInterval(()=>{if(signedIn)loadNotifications(true);},45000);
   const accountLink=document.querySelector('#header-account');
   if(accountLink)fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{if(user){accountLink.href='profile.html';accountLink.textContent=user.nickname||user.name;}}).catch(()=>{});

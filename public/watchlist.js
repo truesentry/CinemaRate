@@ -1,0 +1,45 @@
+(() => {
+  let loading;
+  let currentUser;
+  let entries=[];
+  let savedIds=new Set();
+  async function load(force=false) {
+    if(force)loading=null;
+    if(!loading)loading=fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(async ({user})=>{
+      currentUser=user;
+      if(!user){entries=[];savedIds=new Set();return entries;}
+      const response=await fetch('/api/watchlist',{cache:'no-store'});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.message||'Не вдалося завантажити Watchlist.');
+      entries=result.items||[];savedIds=new Set(entries.map(entry=>entry.titleId));return entries;
+    });
+    return loading;
+  }
+  function paint(button) {
+    const saved=savedIds.has(button.dataset.watchlistTitle);
+    button.setAttribute('aria-pressed',String(saved));button.classList.toggle('is-saved',saved);
+    button.textContent=saved?(button.dataset.removeLabel||'✓ У Watchlist'):(button.dataset.addLabel||'＋ Watchlist');
+    const name=button.dataset.watchlistName||'тайтл';button.setAttribute('aria-label',saved?`Видалити «${name}» з Watchlist`:`Додати «${name}» до Watchlist`);
+  }
+  function paintAll() { document.querySelectorAll('[data-watchlist-title]').forEach(paint); }
+  async function toggle(button) {
+    const id=button.dataset.watchlistTitle;
+    if(!id)return;
+    button.disabled=true;
+    try {
+      await load();
+      if(!currentUser){location.href='/?auth=login&next=watchlist';return;}
+      const wasSaved=savedIds.has(id);
+      const response=await fetch(wasSaved?`/api/watchlist/${encodeURIComponent(id)}`:'/api/watchlist',{method:wasSaved?'DELETE':'POST',headers:wasSaved?{}:{'Content-Type':'application/json'},body:wasSaved?undefined:JSON.stringify({titleId:id})});
+      const result=await response.json();
+      if(!response.ok){if(response.status===401){location.href='/?auth=login&next=watchlist';return;}throw new Error(result.message||'Не вдалося оновити Watchlist.');}
+      if(result.saved){const title=(window.CinemaCatalog||[]).find(item=>item.id===id);savedIds.add(id);entries=[{titleId:id,addedAt:new Date().toISOString(),title},...entries.filter(entry=>entry.titleId!==id)];}
+      else {savedIds.delete(id);entries=entries.filter(entry=>entry.titleId!==id);}
+      paintAll();document.dispatchEvent(new CustomEvent('cinemarate:watchlist',{detail:{titleId:id,saved:result.saved}}));
+    } catch(error) { button.title=error.message;button.classList.add('has-error');setTimeout(()=>button.classList.remove('has-error'),2200); }
+    finally { button.disabled=false; }
+  }
+  document.addEventListener('click',event=>{const button=event.target.closest('[data-watchlist-title]');if(!button)return;event.preventDefault();event.stopPropagation();toggle(button);});
+  window.CinemaWatchlist={load,has:id=>savedIds.has(id),toggle:button=>toggle(button),paintAll};
+  load().then(paintAll).catch(()=>{});
+})();

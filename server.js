@@ -17,6 +17,7 @@ const customTitlesFile = path.join(dataDir, 'custom-titles.json');
 const releaseOverridesFile = path.join(dataDir, 'release-overrides.json');
 const titleOverridesFile = path.join(dataDir, 'title-overrides.json');
 const releaseRemindersFile = path.join(dataDir, 'release-reminders.json');
+const watchlistsFile = path.join(dataDir, 'watchlists.json');
 const videosDir = path.join(dataDir, 'trailers');
 const MAX_TRAILER_BYTES = 100 * 1024 * 1024;
 const notificationsFile = path.join(dataDir, 'notifications.json');
@@ -123,6 +124,36 @@ async function handleNotifications(req, res, pathname) {
   return sendJson(res, 200, { message: 'Сповіщення прочитано.' });
 }
 
+async function handleWatchlist(req, res, pathname) {
+  const account = currentUser(req);
+  if (!account) return sendJson(res, 401, { message: 'Увійдіть або створіть акаунт, щоб користуватися Watchlist.' });
+  const storedValue = fs.existsSync(watchlistsFile) ? JSON.parse(fs.readFileSync(watchlistsFile, 'utf8')) : {};
+  const store = storedValue && typeof storedValue === 'object' && !Array.isArray(storedValue) ? storedValue : {};
+  const entries = Array.isArray(store[account.id]) ? store[account.id] : [];
+  if (req.method === 'GET' && pathname === '/api/watchlist') {
+    const titles = new Map(getPublicCatalog().map(item => [item.id, item]));
+    const items = entries.map(entry => ({ ...entry, title: titles.get(entry.titleId) })).filter(entry => entry.title);
+    return sendJson(res, 200, { items });
+  }
+  if (req.method === 'POST' && pathname === '/api/watchlist') {
+    let payload; try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload) || typeof payload.titleId !== 'string') return sendJson(res, 400, { message: 'Вкажіть тайтл для Watchlist.' });
+    const title = getPublicCatalog().find(item => item.id === payload.titleId);
+    if (!title) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
+    if (!entries.some(entry => entry.titleId === title.id)) entries.unshift({ titleId: title.id, addedAt: new Date().toISOString() });
+    store[account.id] = entries;
+    saveJsonAtomically(watchlistsFile, store);
+    return sendJson(res, 200, { saved: true, message: 'Тайтл додано до Watchlist.' });
+  }
+  const match = pathname.match(/^\/api\/watchlist\/([a-z0-9-]{1,80})$/i);
+  if (req.method === 'DELETE' && match) {
+    store[account.id] = entries.filter(entry => entry.titleId !== match[1]);
+    saveJsonAtomically(watchlistsFile, store);
+    return sendJson(res, 200, { saved: false, message: 'Тайтл видалено з Watchlist.' });
+  }
+  return sendJson(res, 405, { message: 'Метод не підтримується.' });
+}
+
 async function handleReviewItem(req, res, id) {
   const user = currentUser(req);
   if (!user) return sendJson(res, 401, { message: 'Увійдіть, щоб працювати з відгуком.' });
@@ -142,6 +173,9 @@ async function handleReviewItem(req, res, id) {
     if (review.userId !== user.id) return sendJson(res, 403, { message: 'Доступ заборонено.' });
     const { value, errors } = reviewValidation.validate(payload);
     if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте позначені поля.', errors });
+    const catalogTitle = findCatalogTitleForReview(value);
+    if (!catalogTitle) return sendJson(res, 400, { message: 'Відгук можна залишити лише для тайтлу з каталогу.' });
+    if (!getTitleReleaseState(catalogTitle).released) return sendJson(res, 403, { message: 'Оцінювання та відгуки відкриються після офіційного виходу тайтлу.' });
     reviews[index] = { ...review, ...value, updatedAt: new Date().toISOString() };
   } else reviews.splice(index, 1);
   try { fs.writeFileSync(reviewsFile, JSON.stringify(reviews, null, 2) + '\n', { mode: 0o600 }); }
@@ -160,6 +194,9 @@ async function handleReviews(req, res) {
   const { value, errors } = reviewValidation.validate(payload);
   if (!/^[a-f0-9-]{36}$/i.test(payload.requestId || '')) return sendJson(res, 400, { message: 'Некоректний ідентифікатор запиту.' });
   if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте позначені поля.', errors });
+  const catalogTitle = findCatalogTitleForReview(value);
+  if (!catalogTitle) return sendJson(res, 400, { message: 'Відгук можна залишити лише для тайтлу з каталогу.' });
+  if (!getTitleReleaseState(catalogTitle).released) return sendJson(res, 403, { message: 'Оцінювання та відгуки відкриються після офіційного виходу тайтлу.' });
   const reviews = getReviews();
   const previous = reviews.find(item => item.userId === user.id && item.requestId === payload.requestId);
   if (previous) {
@@ -184,10 +221,26 @@ function summarizeRatings(titleReviews) {
   return { averageScore: scores.length ? Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1)) : null, ratingCount: scores.length };
 }
 
+function findCatalogTitleForReview(review) {
+  const normalize = value => String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk');
+  return getPublicCatalog().find(title => title.type === review.type && [title.title, title.ukTitle].some(name => normalize(name) === normalize(review.title))) || null;
+}
+
+function getTitleReleaseState(title, releaseEvents = getPublicReleases(), today = kyivToday()) {
+  const currentYear = Number(today.slice(0, 4));
+  if (title.year < currentYear) return { released: true, releaseDate: null };
+  const dates = releaseEvents.filter(event => event.titleId === title.id && event.date && isRealReleaseDate(event.date)).map(event => event.date).sort();
+  const releaseDate = dates[0] || null;
+  if (releaseDate && releaseDate <= today) return { released: true, releaseDate };
+  return { released: false, releaseDate };
+}
+
 async function handlePublicTitleReviews(req, res, id) {
   if (req.method !== 'GET') return sendJson(res, 405, { message: 'Метод не підтримується.' });
   const title = getPublicCatalog().find(item => item.id === id);
   if (!title) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
+  const release = getTitleReleaseState(title);
+  if (!release.released) return sendJson(res, 200, { averageScore: null, ratingCount: 0, reviews: [], ...release });
   const names = [title.title, title.ukTitle].map(value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk'));
   const titleReviews = getReviews().filter(review => review.type === title.type && names.includes(String(review.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk')));
   const users = new Map(getUsers().map(user => [user.id, user.nickname || user.name || 'Глядач']));
@@ -197,17 +250,21 @@ async function handlePublicTitleReviews(req, res, id) {
     season: review.season || null, createdAt: review.updatedAt || review.createdAt,
     authorName: users.get(review.userId) || 'Глядач', isMine: Boolean(current && review.userId === current.id)
   })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return sendJson(res, 200, { ...summarizeRatings(titleReviews), reviews: publicReviews });
+  return sendJson(res, 200, { ...summarizeRatings(titleReviews), ...release, reviews: publicReviews });
 }
 
 async function handleTitleRatings(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { message: 'Метод не підтримується.' });
   const reviews = getReviews();
   const ratings = {};
-  for (const title of getPublicCatalog()) {
+  const titles = getPublicCatalog();
+  const releases = getPublicReleases();
+  const today = kyivToday();
+  for (const title of titles) {
     const names = [title.title, title.ukTitle].map(value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk'));
     const matches = reviews.filter(review => review.type === title.type && names.includes(String(review.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk')));
-    ratings[title.id] = summarizeRatings(matches);
+    const release = getTitleReleaseState(title, releases, today);
+    ratings[title.id] = { ...(release.released ? summarizeRatings(matches) : { averageScore:null, ratingCount:0 }), ...release };
   }
   return sendJson(res, 200, { ratings });
 }
@@ -785,6 +842,7 @@ http.createServer(async (req, res) => {
     res.writeHead(200,{'Content-Type':type,'Content-Length':stat.size,'Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return req.method==='HEAD'?res.end():fs.createReadStream(file).pipe(res);
   }
   if (url.pathname === '/api/notifications' || url.pathname === '/api/notifications/read-all' || url.pathname === '/api/notifications/subscriptions' || /^\/api\/notifications\/subscriptions\/[a-z0-9-]{1,80}$/i.test(url.pathname) || /^\/api\/notifications\/[a-f0-9-]{36}\/read$/i.test(url.pathname)) return await handleNotifications(req, res, url.pathname);
+  if (url.pathname === '/api/watchlist' || /^\/api\/watchlist\/[a-z0-9-]{1,80}$/i.test(url.pathname)) return await handleWatchlist(req, res, url.pathname);
   if (url.pathname === '/api/admin/users' || /^\/api\/admin\/users\/[a-f0-9-]{36}\/role$/i.test(url.pathname)) return await handleAdmin(req, res, url.pathname);
   if (url.pathname === '/api/title-ratings') return await handleTitleRatings(req, res);
   const publicTitleReviews = url.pathname.match(/^\/api\/titles\/([a-z0-9-]{1,80})\/reviews$/i);
@@ -811,11 +869,11 @@ http.createServer(async (req, res) => {
   const safePath = path.normalize(decodeURIComponent(requestedPath)).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(publicDir, safePath);
   if (!filePath.startsWith(publicDir + path.sep)) return res.writeHead(403).end('Forbidden');
-  if (['profile.html', 'review.html', 'admin.html'].some(file => filePath === path.join(publicDir, file))) {
+  if (['profile.html', 'review.html', 'admin.html', 'watchlist.html'].some(file => filePath === path.join(publicDir, file))) {
     res.setHeader('Cache-Control', 'no-store');
     const account = currentUser(req);
     if (!account) {
-      const next = filePath.endsWith('review.html') ? 'review' : filePath.endsWith('admin.html') ? 'admin' : 'profile';
+      const next = filePath.endsWith('review.html') ? 'review' : filePath.endsWith('admin.html') ? 'admin' : filePath.endsWith('watchlist.html') ? 'watchlist' : 'profile';
       const query = new URLSearchParams({ auth: 'login', next });
       if (/^[a-f0-9-]{36}$/i.test(url.searchParams.get('edit') || '')) query.set('edit', url.searchParams.get('edit'));
       if (getPublicCatalog().some(item => item.id === url.searchParams.get('item'))) query.set('item', url.searchParams.get('item'));

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Особистий список фільмів, серіалів та аніме, які хочеться подивитися." />
+  <title>Watchlist — CinemaRate</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css" /><link rel="stylesheet" href="redesign.css" />
+</head>
+<body class="profile-page standalone-page watchlist-page">
+  <header class="header profile-header">
+    <a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a>
+    <a class="header-catalog" href="index.html#popular"><span>Каталог</span></a>
+    <div data-header-search class="header-search-slot"></div>
+    <div class="header-actions"><a id="header-account" class="login" href="profile.html">Мій профіль</a></div>
+  </header>
+  <main class="standalone-main watchlist-main">
+    <section class="top-intro"><p class="eyebrow">ТВОЯ НАСТУПНА ІСТОРІЯ</p><h1>Watchlist</h1><p>Зберігай тайтли, які хочеш подивитися, і повертайся до них у будь-який час.</p></section>
+    <section class="watchlist-content" aria-labelledby="watchlist-heading">
+      <div class="top-ranking-heading"><div><p class="eyebrow">ОСОБИСТИЙ СПИСОК</p><h2 id="watchlist-heading">Збережені тайтли</h2></div><a class="see-all" href="index.html#popular">Знайти тайтли <span>→</span></a></div>
+      <p id="watchlist-status" class="top-status" role="status" aria-live="polite">Завантажуємо Watchlist…</p>
+      <div id="watchlist-items" class="watchlist-items"></div>
+      <div id="watchlist-empty" class="top-empty" hidden><h3>Тут поки порожньо</h3><p>Натисни значок закладки на картці тайтлу, щоб зберегти його для перегляду.</p><a class="primary-button" href="index.html#popular">Перейти до каталогу →</a></div>
+      <div id="watchlist-error" class="top-empty" hidden role="alert"><h3>Не вдалося завантажити Watchlist</h3><p id="watchlist-error-copy">Перевір з’єднання та спробуй ще раз.</p><button id="watchlist-retry" class="cancel-edit" type="button">Спробувати ще раз</button></div>
+    </section>
+  </main>
+  <footer class="footer"><a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a><p><a href="top.html">Топ тайтлів</a> · <a href="calendar.html">Календар прем’єр</a></p><span>© 2026 CinemaRate</span></footer>
+  <script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="watchlist.js"></script><script src="watchlist-page.js"></script><script src="header-notifications.js"></script>
+</body>
+</html>
