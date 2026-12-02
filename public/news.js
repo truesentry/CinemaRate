@@ -1,7 +1,7 @@
 (() => {
   const host = document.querySelector('#news-grid');
   if (!host || !Array.isArray(window.CinemaNews)) return;
-  const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const dateFormat = () => new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   for (const item of window.CinemaNews) {
     const article = document.createElement('article');
     article.className = 'news-card';
@@ -12,7 +12,7 @@
     category.textContent = item.category;
     const time = document.createElement('time');
     time.dateTime = item.date;
-    time.textContent = dateFormat.format(new Date(`${item.date}T00:00:00Z`));
+    time.textContent = dateFormat().format(new Date(`${item.date}T00:00:00Z`));
     header.append(category, time);
     const title = document.createElement('h3');
     title.textContent = item.title;
@@ -26,4 +26,5 @@
     article.append(header, title, summary, link);
     host.append(article);
   }
+  document.addEventListener('cinemarate:language',()=>host.querySelectorAll('time[datetime]').forEach(time=>{time.textContent=dateFormat().format(new Date(`${time.dateTime}T00:00:00Z`));}));
 })();

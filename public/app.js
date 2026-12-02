@@ -102,8 +102,9 @@ function showUser(user, authChecked = false) {
   else if (authChecked) showGuestToast();
   else guestToast.hidden = true;
   loginButton.hidden = Boolean(user);
-  userMenu.hidden = !user;
-  logoutButton.hidden = !user;
+  const hasSharedAccountMenu=Boolean(document.querySelector('.account-menu'));
+  userMenu.hidden = hasSharedAccountMenu || !user;
+  logoutButton.hidden = hasSharedAccountMenu || !user;
   if (user) {
     const nickname = user.nickname || user.name;
     document.querySelector('.user-initial').textContent = nickname.slice(0, 1).toUpperCase();

@@ -21,10 +21,22 @@ async function request(url, options) {
   }
 }
 
-function resetProfile() { nameInput.value = user.nickname || user.name; fullNameInput.value = user.fullName || ''; bioInput.value = user.bio; }
+function resetProfile() {
+  const nickname=user.nickname||user.name;
+  nameInput.value=nickname;fullNameInput.value=user.fullName||'';bioInput.value=user.bio||'';
+  $('#edit-nickname-value').textContent=`@${nickname}`;
+  $('#edit-full-name-value').textContent=user.fullName||'Не вказано';
+  $('#edit-bio-value').textContent=user.bio||'Не вказано';
+}
 function resetSettings() {
   $('#show-ratings').checked = user.settings.showRatings;
   $('#reduced-motion').checked = user.settings.reducedMotion;
+}
+function renderJoinedDate() {
+  if(!user)return;
+  const date=new Date(user.createdAt);
+  const joined=Number.isNaN(date.getTime())?'':new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{month:'short',year:'numeric'}).format(date);
+  $('#member-since').textContent=joined?`${window.CinemaI18n?.t('joined')||'У CinemaRate з'} ${joined}`:'';
 }
 function dirty() {
   return user && (Boolean(selectedAvatar) || (!editForm.hidden && (nameInput.value !== (user.nickname || user.name) || fullNameInput.value !== (user.fullName || '') || bioInput.value !== user.bio)) ||
@@ -38,17 +50,15 @@ function render() {
     image.addEventListener('error', () => { $('#profile-avatar').textContent = nickname.slice(0, 1).toUpperCase(); $('#avatar-message').textContent = 'Не вдалося завантажити аватар. Спробуйте оновити сторінку або замінити файл.'; });
     $('#profile-avatar').replaceChildren(image);
   }
+  const editAvatar=$('#profile-avatar-edit');
+  editAvatar.replaceChildren(...[...$('#profile-avatar').childNodes].map(node=>node.cloneNode(true)));
   $('#delete-avatar').hidden = !user.avatarUrl;
   $('#profile-name').textContent = `@${nickname}`;
   $('#profile-full-name').textContent = user.fullName || '';
   $('#profile-full-name').hidden = !user.fullName;
-  $('#profile-email').textContent = user.email;
-  const roleLabels = { user: 'Користувач', producer: 'Продюсер', admin: 'Адміністратор' };
-  $('#profile-role').textContent = roleLabels[user.role] || roleLabels.user;
   $('#admin-link').hidden = !['admin','producer'].includes(user.role);
   $('#profile-bio').textContent = user.bio || 'Розкажіть про улюблені жанри та фільми у своєму профілі.';
-  const date = new Date(user.createdAt);
-  $('#member-since').textContent = Number.isNaN(date.getTime()) ? '' : `У спільноті з ${new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' }).format(date)}`;
+  renderJoinedDate();
   window.applyPreferences(user.settings);
 }
 function busy(form, value) {
@@ -63,8 +73,15 @@ function busy(form, value) {
   document.querySelectorAll('[data-profile-tab],#details-edit').forEach(control => { control.disabled = value; });
 }
 
+function tabFromHash(hash) {
+  if (['ratings','my-reviews','notifications-panel'].includes(hash)) return 'diary';
+  if (['edit-profile','avatar-panel'].includes(hash)) return 'details';
+  if (hash === 'settings') return 'settings';
+  return hash;
+}
 function selectProfileTab(tab, updateURL = true) {
   if (saving) return;
+  tab=tabFromHash(tab);
   if (!['diary', 'details', 'settings'].includes(tab)) tab = 'diary';
   const panels = { diary: '#profile-diary-panel', details: '#profile-details-panel', settings: '#profile-settings' };
   Object.entries(panels).forEach(([key, selector]) => { $(selector).hidden = key !== tab; });
@@ -93,7 +110,7 @@ async function load() {
     ['#profile-content', '#profile-stats', '#profile-tabs', '.profile-logout'].forEach(selector => { $(selector).hidden = false; });
     $('#notifications-panel').hidden = false;
     selectProfileTab(location.hash.slice(1), false);
-    loadReviews(); loadNotifications();
+    loadReviews(); loadNotifications(); loadWatchlistCount();
   } catch { $('#profile-error').hidden = false; }
   finally { $('#profile-loading').hidden = true; }
 }
@@ -110,7 +127,7 @@ async function loadNotifications() {
     for (const entry of notifications) {
       const row = document.createElement('article'); row.className = `notification-item${entry.readAt ? ' is-read' : ' is-unread'}`;
       const text = document.createElement('p'); text.textContent = entry.message;
-      const time = document.createElement('time'); time.dateTime = entry.createdAt; time.textContent = new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.createdAt));
+      const time = document.createElement('time'); time.dateTime = entry.createdAt; time.textContent = new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.createdAt));
       const link = document.createElement('a'); link.href = `title.html?item=${encodeURIComponent(entry.titleId)}`; link.textContent = 'Відкрити тайтл →';
       row.append(text, time, link);
       if (!entry.readAt) {
@@ -122,18 +139,27 @@ async function loadNotifications() {
     }
   } catch (error) { message.textContent = error.message; $('#notifications-retry').hidden = false; }
 }
+async function loadWatchlistCount(){
+  try{const {items=[]}=await request('/api/watchlist');$('#watchlist-count').textContent=String(items.length);}
+  catch{$('#watchlist-count').textContent='0';}
+}
 $('#notifications-retry').addEventListener('click', loadNotifications);
 $('#notifications-read-all').addEventListener('click', async () => { try { await request('/api/notifications/read-all', { method: 'POST' }); await loadNotifications(); } catch (error) { $('#notifications-message').textContent = error.message; } });
+function showProfileEditor(event){
+  selectProfileTab('details');resetProfile();$('#edit-form .profile-message').textContent='';$('#page-message').textContent='';
+  $('#profile-fields-view').hidden=true;$('#details-edit').hidden=true;editForm.hidden=false;$('#open-edit').hidden=true;
+  const field=event?.currentTarget?.dataset.openProfileEditor;
+  ({nickname:nameInput,'full-name':fullNameInput,bio:bioInput}[field]||nameInput).focus();
+}
 $('#open-edit').addEventListener('click', () => {
-  selectProfileTab('details');
-  if (editForm.hidden) resetProfile(); $('#edit-form .profile-message').textContent = ''; $('#page-message').textContent = '';
-  $('#details-edit').hidden = true;
-  editForm.hidden = false; $('#open-edit').hidden = true; nameInput.focus();
+  selectProfileTab('details');resetProfile();$('#profile-fields-view').hidden=false;editForm.hidden=true;
+  $('#details-edit').hidden=true;$('#open-edit').hidden=false;$('#page-message').textContent='';
 });
-$('#details-edit').addEventListener('click', () => $('#open-edit').click());
+$('#details-edit').addEventListener('click', showProfileEditor);
+document.querySelectorAll('[data-open-profile-editor]').forEach(button=>button.addEventListener('click',showProfileEditor));
+$('#profile-edit-back').addEventListener('click',()=>selectProfileTab('diary'));
 $('#edit-form .cancel-edit').addEventListener('click', () => {
-  $('#details-edit').hidden = false;
-  resetProfile(); editForm.hidden = true; $('#open-edit').hidden = false; $('#edit-form .profile-message').textContent = ''; $('#open-edit').focus();
+  resetProfile();editForm.hidden=true;$('#profile-fields-view').hidden=false;$('#details-edit').hidden=true;$('#open-edit').hidden=false;$('#edit-form .profile-message').textContent='';$('#open-edit').focus();
 });
 editForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -149,8 +175,7 @@ editForm.addEventListener('submit', async event => {
   try {
     const result = await request('/api/auth/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname, fullName, bio }) });
     user = result.user; render(); resetProfile();
-    editForm.hidden = true; $('#open-edit').hidden = false; $('#page-message').textContent = 'Профіль успішно збережено.';
-    $('#details-edit').hidden = false;
+    editForm.hidden = true;$('#profile-fields-view').hidden=false;$('#open-edit').hidden=false;$('#details-edit').hidden=true;$('#page-message').textContent = 'Профіль успішно збережено.';
   } catch (error) { message.textContent = error.message; }
   finally { busy(editForm, false); }
 });
@@ -203,6 +228,7 @@ $('.profile-logout').addEventListener('click', async () => {
   catch (error) { $('#page-message').textContent = error.message; }
 });
 window.addEventListener('beforeunload', event => { if (dirty() || saving) { event.preventDefault(); event.returnValue = ''; } });
+document.addEventListener('cinemarate:language',()=>{if(user){renderJoinedDate();loadReviews();loadNotifications();}});
 load();
 window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
 
@@ -222,14 +248,16 @@ async function loadReviews() {
       const item = CinemaCatalog.find(item => item.type === review.type && [item.title, item.ukTitle].some(name => normalize(name) === normalize(review.title)));
       if (item) { const link = document.createElement('a'); link.href = `title.html?item=${item.id}`; link.textContent = review.title; title.replaceChildren(link); }
       const meta = document.createElement('p'); meta.className = 'saved-review-meta';
-      meta.textContent = `${{ movie: 'Фільм', series: 'Серіал', anime: 'Аніме' }[review.type]}${review.season ? ` · сезон ${review.season}` : ''} · ${review.score}/10${review.watchedOn ? ` · Переглянуто ${review.watchedOn}` : ''}`;
-      const text = document.createElement('p'); text.className = 'saved-review-text'; text.textContent = review.text?.trim() || 'Збережена оцінка без письмового відгуку.';
+      const english=window.CinemaI18n?.language==='en';
+      const watched=review.watchedOn?new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{dateStyle:'medium'}).format(new Date(`${review.watchedOn}T12:00:00`)):'';
+      meta.textContent = `${{ movie: english?'Movie':'Фільм', series: english?'TV series':'Серіал', anime: 'Аніме' }[review.type]}${review.season ? ` · ${english?'season':'сезон'} ${review.season}` : ''} · ${review.score}/10${watched ? ` · ${english?'Watched':'Переглянуто'} ${watched}` : ''}`;
+      const text = document.createElement('p'); text.className = 'saved-review-text'; text.textContent = review.text?.trim() || (english?'Saved rating without a written review.':'Збережена оцінка без письмового відгуку.');
       article.append(title, meta);
-      if (review.spoilers) { const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'Містить спойлери — показати відгук'; details.append(summary, text); article.append(details); }
+      if (review.spoilers) { const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = english?'Contains spoilers — show review':'Містить спойлери — показати відгук'; details.append(summary, text); article.append(details); }
       else article.append(text);
       const actions = document.createElement('div'); actions.className = 'review-actions';
-      const edit = document.createElement('a'); edit.className = 'cancel-edit'; edit.href = `review.html?edit=${review.id}`; edit.textContent = 'Редагувати';
-      const remove = document.createElement('button'); remove.className = 'cancel-edit'; remove.textContent = 'Видалити'; remove.type = 'button';
+      const edit = document.createElement('a'); edit.className = 'cancel-edit'; edit.href = `review.html?edit=${review.id}`; edit.textContent = english?'Edit':'Редагувати';
+      const remove = document.createElement('button'); remove.className = 'cancel-edit'; remove.textContent = english?'Delete':'Видалити'; remove.type = 'button';
       const status = document.createElement('p'); status.setAttribute('role', 'status');
       remove.addEventListener('click', async () => {
         if (!window.confirm(`Видалити відгук «${review.title}»? Цю дію не можна скасувати.`)) return;

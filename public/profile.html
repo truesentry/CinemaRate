@@ -20,18 +20,18 @@
     <div id="profile-error" class="settings-panel" hidden role="alert"><p>Не вдалося завантажити профіль. Перевірте з’єднання.</p><button class="primary-button" id="retry-profile">Спробувати ще раз</button></div>
     <p class="profile-message" id="page-message" role="status" aria-live="polite"></p>
     <section class="profile-hero" id="profile-content" hidden>
-      <div class="profile-title-row"><p class="eyebrow">ОСОБИСТИЙ ПРОСТІР</p><h1>Мій кінощоденник</h1><p class="dashboard-subtitle">Історії, які залишилися з тобою.</p></div>
       <div class="profile-card">
         <div class="profile-avatar" id="profile-avatar"></div>
-        <div class="profile-details"><p class="profile-name" id="profile-name"></p><p class="profile-full-name" id="profile-full-name" hidden></p><p class="profile-email" id="profile-email"></p><p class="member-since" id="member-since"></p><span id="profile-role" class="role-badge">Користувач</span></div>
+        <div class="profile-details"><p class="profile-name" id="profile-name"></p><p class="profile-full-name" id="profile-full-name" hidden></p><p class="member-since" id="member-since"></p></div>
         <button class="edit-profile" type="button" id="open-edit">Редагувати профіль ↗</button>
       </div>
+      <nav class="profile-stats" id="profile-stats" hidden aria-label="Статистика профілю">
+        <a id="ratings-summary" href="#my-reviews"><span class="stat-label">ОЦІНКИ</span><strong id="rating-count">—</strong><span>оцінених тайтлів</span></a>
+        <a id="watchlist-summary" href="watchlist.html"><span class="stat-label">WATCHLIST</span><strong id="watchlist-count">—</strong><span>тайтлів у списку</span></a>
+        <a id="reviews-summary" href="#my-reviews"><span class="stat-label">ВІДГУКИ</span><strong id="review-count">—</strong><span>написаних відгуків</span></a>
+        <a id="average-summary" href="#my-reviews"><span class="stat-label">СЕРЕДНЯ ОЦІНКА</span><strong id="mean-score">—</strong><span>з 10 балів</span></a>
+      </nav>
       <p id="profile-bio" class="profile-bio"></p>
-    </section>
-    <section class="profile-stats" id="profile-stats" hidden aria-label="Твоя статистика">
-      <article><span class="stat-label">ТВОЇ ОЦІНКИ</span><strong id="rating-count">—</strong><span>збережено в кінощоденнику</span></article>
-      <article><span class="stat-label">ВІДГУКИ</span><strong id="review-count">—</strong><span>власних вражень</span></article>
-      <article><span class="stat-label">СЕРЕДНЯ ОЦІНКА</span><strong id="mean-score">—</strong><span>за твоїми відгуками · з 10</span></article>
     </section>
     <section id="notifications-panel" class="settings-panel notifications-panel" hidden aria-labelledby="notifications-heading">
       <div class="notifications-heading"><div><p class="eyebrow">ОНОВЛЕННЯ ДЛЯ ТЕБЕ</p><h2 id="notifications-heading">Сповіщення <span id="notification-count" class="notification-count" hidden></span></h2></div><button id="notifications-read-all" class="cancel-edit" type="button" hidden>Позначити всі прочитаними</button></div>
@@ -52,9 +52,22 @@
       </section>
     </section>
     <section id="profile-details-panel" role="tabpanel" aria-labelledby="tab-details" hidden>
+      <div class="profile-edit-heading"><button id="profile-edit-back" class="profile-back-button" type="button">← Назад до профілю</button><p class="eyebrow">НАЛАШТУВАННЯ АКАУНТА</p><h2>Редагувати профіль</h2></div>
+      <section id="avatar-panel" class="settings-panel avatar-settings-panel" aria-labelledby="avatar-title">
+        <div class="avatar-settings-row"><div class="profile-avatar profile-avatar-edit" id="profile-avatar-edit"></div><div class="avatar-settings-copy"><h3 id="avatar-title">Фото профілю</h3><p class="field-hint">JPG або PNG до 2 МБ. Видно іншим користувачам.</p><label class="avatar-picker" for="avatar-file">Завантажити зображення<input id="avatar-file" type="file" accept="image/png,image/jpeg" aria-describedby="avatar-message" /></label></div></div>
+        <div id="avatar-draft" class="avatar-draft" hidden><img id="avatar-preview" alt="Попередній перегляд вибраного аватара" /><div><p id="avatar-filename"></p><p class="field-hint">Попередній перегляд · ще не збережено</p></div></div>
+        <progress id="avatar-progress" max="100" value="0" hidden aria-label="Передавання аватара"></progress>
+        <p id="avatar-message" role="status" aria-live="polite"></p>
+        <div class="review-actions"><button id="save-avatar" class="save-profile" type="button" hidden>Зберегти зображення</button><button id="cancel-avatar" class="cancel-edit" type="button" hidden>Скасувати вибір</button><button id="delete-avatar" class="cancel-edit" type="button" hidden>Видалити аватар</button></div>
+      </section>
       <section class="settings-panel personal-data">
-        <p class="eyebrow">ПРО ТЕБЕ</p><h2>Особисті дані</h2><p class="field-hint">Редагуй нікнейм, ім’я та прізвище й розкажи про свої кіновподобання. Email використовується для входу.</p>
-        <button id="details-edit" class="cancel-edit" type="button">Редагувати дані</button>
+        <p class="eyebrow">ОСОБИСТА ІНФОРМАЦІЯ</p><h3>Дані профілю</h3>
+        <div id="profile-fields-view" class="profile-fields-view">
+          <div class="profile-field-summary"><div><strong>Нікнейм</strong><span id="edit-nickname-value"></span></div><button class="profile-field-edit" type="button" data-open-profile-editor="nickname">Змінити</button></div>
+          <div class="profile-field-summary"><div><strong>Ім’я та прізвище</strong><span id="edit-full-name-value">Не вказано</span></div><button class="profile-field-edit" type="button" data-open-profile-editor="full-name">Змінити</button></div>
+          <div class="profile-field-summary"><div><strong>Про мене</strong><span id="edit-bio-value">Не вказано</span></div><button class="profile-field-edit" type="button" data-open-profile-editor="bio">Змінити</button></div>
+        </div>
+        <button id="details-edit" class="cancel-edit" type="button" hidden>Редагувати дані</button>
         <form class="edit-form" id="edit-form" hidden novalidate>
           <label>Нікнейм<input id="profile-name-input" type="text" minlength="2" maxlength="40" required autocomplete="nickname" placeholder="Наприклад, cinephile" /></label>
           <label>Ім’я та прізвище <span class="field-hint">Необов’язково, до 100 символів</span><input id="profile-full-name-input" type="text" maxlength="100" autocomplete="name" placeholder="Наприклад, Данило Тараненко" /></label>
@@ -62,15 +75,6 @@
           <div><button class="save-profile" type="submit">Зберегти зміни</button><button class="cancel-edit" type="button">Скасувати</button></div>
           <p class="profile-message" role="status" aria-live="polite"></p>
         </form>
-      </section>
-      <section id="avatar-panel" class="settings-panel" aria-labelledby="avatar-title">
-        <p class="eyebrow">ТВІЙ ОБРАЗ</p><h2 id="avatar-title">Аватар профілю</h2>
-        <p class="field-hint">JPG або PNG до 2 МБ, 32–4096 пікселів по кожній стороні, до 16 млн пікселів. Видимий лише тобі.</p>
-        <label class="avatar-picker" for="avatar-file">Обрати або замінити зображення<input id="avatar-file" type="file" accept="image/png,image/jpeg" aria-describedby="avatar-message" /></label>
-        <div id="avatar-draft" class="avatar-draft" hidden><img id="avatar-preview" alt="Попередній перегляд вибраного аватара" /><div><p id="avatar-filename"></p><p class="field-hint">Попередній перегляд · ще не збережено</p></div></div>
-        <progress id="avatar-progress" max="100" value="0" hidden aria-label="Передавання аватара"></progress>
-        <p id="avatar-message" role="status" aria-live="polite"></p>
-        <div class="review-actions"><button id="save-avatar" class="save-profile" type="button" hidden>Зберегти аватар</button><button id="cancel-avatar" class="cancel-edit" type="button" hidden>Скасувати вибір</button><button id="delete-avatar" class="cancel-edit" type="button" hidden>Видалити аватар</button></div>
       </section>
     </section>
     <section id="profile-settings" class="settings-panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
@@ -101,6 +105,6 @@
   <dialog id="logout-dialog" class="logout-dialog" aria-labelledby="logout-dialog-title">
     <form method="dialog"><span class="logout-dialog-icon" aria-hidden="true">↗</span><p class="eyebrow">АКАУНТ CINEMARATE</p><h2 id="logout-dialog-title">Вийти з акаунта?</h2><p id="logout-dialog-copy">Ви впевнені, що хочете вийти з акаунта?</p><div class="logout-dialog-actions"><button type="submit" value="cancel" class="cancel-edit">Ні, залишитися</button><button type="submit" value="confirm" class="primary-button">Так, вийти</button></div></form>
   </dialog>
-  <script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="logout-confirm.js"></script><script src="profile.js"></script><script src="header-notifications.js"></script>
+  <script src="i18n.js"></script><script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="logout-confirm.js"></script><script src="profile.js"></script><script src="header-notifications.js"></script><script src="account-menu.js"></script>
 </body>
 </html>

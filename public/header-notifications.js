@@ -35,7 +35,7 @@
       entries.forEach(entry=>{
         const link=document.createElement('a');link.className=`header-notification-item${entry.readAt?'':' is-unread'}`;link.href=`title.html?item=${encodeURIComponent(entry.titleId)}`;
         const message=document.createElement('span');message.textContent=entry.message;
-        const time=document.createElement('time');time.dateTime=entry.createdAt;time.textContent=new Intl.DateTimeFormat('uk-UA',{dateStyle:'medium',timeStyle:'short'}).format(new Date(entry.createdAt));
+        const time=document.createElement('time');time.dateTime=entry.createdAt;time.textContent=new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{dateStyle:'medium',timeStyle:'short'}).format(new Date(entry.createdAt));
         link.append(message,time);link.addEventListener('click',async event=>{if(!entry.readAt){event.preventDefault();try{await fetch(`/api/notifications/${encodeURIComponent(entry.id)}/read`,{method:'POST'});}finally{location.assign(link.href);}}});list.append(link);
       });
       if(announce){const newEntry=entries.find(entry=>!entry.readAt&&!previousIds.has(entry.id));if(newEntry){toast.textContent=newEntry.message;toast.classList.add('is-visible');clearTimeout(hideToastTimer);hideToastTimer=setTimeout(()=>toast.classList.remove('is-visible'),5500);}}
@@ -48,6 +48,7 @@
   document.addEventListener('pointerdown',event=>{if(!panel.contains(event.target)&&!button.contains(event.target)){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
   fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{signedIn=Boolean(user);button.hidden=!signedIn;if(signedIn){watchlistLink.href='watchlist.html';footer?.querySelector('a[href*="next=watchlist"]')?.setAttribute('href','watchlist.html');loadNotifications();}}).catch(()=>{});
+  document.addEventListener('cinemarate:language',()=>{if(signedIn)loadNotifications();});
   window.setInterval(()=>{if(signedIn)loadNotifications(true);},45000);
   const accountLink=document.querySelector('#header-account');
   if(accountLink)fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{if(user){accountLink.href='profile.html';accountLink.textContent=user.nickname||user.name;}}).catch(()=>{});

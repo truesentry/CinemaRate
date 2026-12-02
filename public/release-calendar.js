@@ -65,8 +65,8 @@
     return true;
   });
 
-  const monthFormat = new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const longDateFormat = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  let monthFormat = new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  let longDateFormat = new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const todayParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
   const todayPart = type => todayParts.find(part => part.type === type).value;
   const today = `${todayPart('year')}-${todayPart('month')}-${todayPart('day')}`;
@@ -78,7 +78,10 @@
   let titleQuery = '';
   let activeMarket = 'all';
 
-  const typeNames = { movie: 'Фільм', series: 'Серіал', anime: 'Аніме' };
+  const typeNames = { movie: { uk:'Фільм', en:'Movie' }, series: { uk:'Серіал', en:'TV series' }, anime: { uk:'Аніме', en:'Anime' } };
+  const eventLabels = { 'Прем’єра у кіно':{uk:'Прем’єра у кіно',en:'Theatrical release'}, 'Прем’єра серіалу':{uk:'Прем’єра серіалу',en:'Series premiere'}, 'Прем’єра японського телеефіру':{uk:'Прем’єра японського телеефіру',en:'Japanese TV premiere'}, 'Прем’єра аніме · день не оголошено':{uk:'Прем’єра аніме · день не оголошено',en:'Anime premiere · date TBA'} };
+  const localeKey=()=>window.CinemaI18n?.language==='en'?'en':'uk';
+  const displayTitle=title=>localeKey()==='en'?title.title:title.ukTitle;
   const dateFor = iso => {
     const [y, m, d] = iso.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d));
@@ -89,7 +92,7 @@
     if (activeMarket !== 'all' && event.market !== activeMarket) return false;
     if (!titleQuery) return true;
     const title = titles.get(event.titleId);
-    return `${title.ukTitle} ${title.title}`.toLocaleLowerCase('uk').includes(titleQuery);
+    return `${title.ukTitle} ${title.title}`.toLocaleLowerCase(localeKey()==='en'?'en':'uk').includes(titleQuery);
   });
   const exactInMonth = key => filteredEvents().filter(event => event.date?.startsWith(key));
   const undatedInMonth = key => filteredEvents().filter(event => event.month === key);
@@ -101,12 +104,12 @@
     const top = document.createElement('p');
     top.className = 'release-event-meta';
     const kind = document.createElement('span');
-    kind.textContent = `${typeNames[event.type]} · ${event.eventLabel}`;
+    kind.textContent = `${typeNames[event.type][localeKey()]} · ${(eventLabels[event.eventLabel]||{uk:event.eventLabel,en:event.eventLabel})[localeKey()]}`;
     top.append(kind);
     const link = document.createElement('a');
     link.className = 'release-event-title';
     link.href = `title.html?item=${encodeURIComponent(title.id)}`;
-    link.textContent = title.ukTitle;
+    link.textContent = displayTitle(title);
     const platform = document.createElement('p');
     platform.className = 'release-event-platform';
     platform.textContent = event.platform;
@@ -115,14 +118,14 @@
     if (monthOnly) {
       const timing = document.createElement('span');
       const [eventYear, eventMonth] = event.month.split('-').map(Number);
-      timing.textContent = `${monthFormat.format(new Date(Date.UTC(eventYear, eventMonth - 1, 1)))} · день не оголошено`;
+      timing.textContent = `${monthFormat.format(new Date(Date.UTC(eventYear, eventMonth - 1, 1)))} · ${localeKey()==='en'?'date TBA':'день не оголошено'}`;
       details.append(timing);
     }
     const source = document.createElement('a');
     source.href = event.sourceUrl;
     source.target = '_blank';
     source.rel = 'noopener noreferrer';
-    source.textContent = 'Джерело ↗';
+    source.textContent = localeKey()==='en'?'Source ↗':'Джерело ↗';
     details.append(source);
     article.append(top, link, platform, details);
     if (!monthOnly && event.date) article.append(reminderButton(event));
@@ -131,14 +134,14 @@
 
   function renderDetails() {
     $('#release-day-heading').textContent = longDateFormat.format(dateFor(selectedDate));
-    const dayEvents = filteredEvents().filter(event => event.date === selectedDate).sort((a, b) => titles.get(a.titleId).ukTitle.localeCompare(titles.get(b.titleId).ukTitle, 'uk'));
+    const dayEvents = filteredEvents().filter(event => event.date === selectedDate).sort((a, b) => displayTitle(titles.get(a.titleId)).localeCompare(displayTitle(titles.get(b.titleId)), localeKey()));
     const dayHost = $('#release-day-events');
     dayHost.replaceChildren();
     if (dayEvents.length) dayHost.append(...dayEvents.map(event => eventCard(event)));
     else {
       const empty = document.createElement('p');
       empty.className = 'release-empty-day';
-      empty.textContent = 'На цю дату релізів не знайдено.';
+      empty.textContent = localeKey()==='en'?'No releases found for this date.':'На цю дату релізів не знайдено.';
       dayHost.append(empty);
     }
 
@@ -157,11 +160,11 @@
     const cellCount = Math.ceil((leadingCells + daysInMonth) / 7) * 7;
     const monthEvents = exactInMonth(key);
     $('#release-month-label').textContent = monthFormat.format(new Date(Date.UTC(year, month - 1, 15)));
-    $('#release-status').textContent = `У цьому місяці ${monthEvents.length} ${monthEvents.length === 1 ? 'реліз' : monthEvents.length > 1 && monthEvents.length < 5 ? 'релізи' : 'релізів'}.`;
+    $('#release-status').textContent = localeKey()==='en'?`${monthEvents.length} ${monthEvents.length===1?'release':'releases'} this month.`:`У цьому місяці ${monthEvents.length} ${monthEvents.length === 1 ? 'реліз' : monthEvents.length > 1 && monthEvents.length < 5 ? 'релізи' : 'релізів'}.`;
     const cells = [];
     const listHost=$('#release-list');
     listHost.replaceChildren();
-    for(const event of [...monthEvents].sort((a,b)=>a.date.localeCompare(b.date)||titles.get(a.titleId).ukTitle.localeCompare(titles.get(b.titleId).ukTitle,'uk'))){
+    for(const event of [...monthEvents].sort((a,b)=>a.date.localeCompare(b.date)||displayTitle(titles.get(a.titleId)).localeCompare(displayTitle(titles.get(b.titleId)),localeKey()))){
       const row=eventCard(event);row.classList.add('release-list-item');
       const dateLabel=document.createElement('time');dateLabel.dateTime=event.date;dateLabel.textContent=longDateFormat.format(dateFor(event.date));row.prepend(dateLabel);listHost.append(row);
     }
@@ -178,8 +181,8 @@
       button.className = `release-day${inMonth ? '' : ' is-outside'}${iso === selectedDate ? ' is-selected' : ''}${iso === today ? ' is-today' : ''}${dayEvents.length ? ' has-releases' : ''}`;
       button.setAttribute('aria-pressed', String(iso === selectedDate));
       if (iso === today) button.setAttribute('aria-current', 'date');
-      const names = dayEvents.map(event => titles.get(event.titleId).ukTitle);
-      button.setAttribute('aria-label', `${longDateFormat.format(date)}${names.length ? `. Релізи: ${names.join(', ')}` : '. Без релізів.'}`);
+      const names = dayEvents.map(event => displayTitle(titles.get(event.titleId)));
+      button.setAttribute('aria-label', `${longDateFormat.format(date)}${names.length ? localeKey()==='en'?`. Releases: ${names.join(', ')}`:`. Релізи: ${names.join(', ')}` : localeKey()==='en'?'. No releases.':'. Без релізів.'}`);
       const number = document.createElement('span');
       number.className = 'release-day-number';
       number.textContent = String(date.getUTCDate());
@@ -220,6 +223,11 @@
     document.querySelectorAll('[data-release-type]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.releaseType === activeType)));
     document.querySelectorAll('[data-release-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.releaseView === viewMode)));
   }
+  document.addEventListener('cinemarate:language',event=>{
+    monthFormat=new Intl.DateTimeFormat(event.detail?.locale||'uk-UA',{month:'long',year:'numeric',timeZone:'UTC'});
+    longDateFormat=new Intl.DateTimeFormat(event.detail?.locale||'uk-UA',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+    render();
+  });
 
   $('#release-previous').addEventListener('click', () => {
     month -= 1;

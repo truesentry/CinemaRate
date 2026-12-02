@@ -35,7 +35,7 @@
       const score = document.createElement('strong'); score.textContent = `${rating.averageScore.toFixed(1)} ★`;
       const count = document.createElement('span'); count.textContent = `${rating.ratingCount} ${plural(rating.ratingCount,['оцінка','оцінки','оцінок'])}`;
       ratingBox.append(score, count);
-      const watch = document.createElement('button'); watch.type = 'button'; watch.className = 'watchlist-toggle top-watchlist-button'; watch.dataset.watchlistTitle = title.id; watch.dataset.watchlistName = title.ukTitle; watch.dataset.addLabel = '＋'; watch.dataset.removeLabel = '✓'; watch.textContent = '＋'; watch.setAttribute('aria-label', `Додати «${title.ukTitle}» до Watchlist`);
+      const watch = document.createElement('button'); watch.type = 'button'; watch.className = 'watchlist-toggle top-watchlist-button'; watch.dataset.watchlistTitle = title.id; watch.dataset.watchlistName = title.ukTitle; watch.dataset.addLabel = '＋'; watch.dataset.removeLabel = '−'; watch.textContent = '＋'; watch.setAttribute('aria-label', `Додати «${title.ukTitle}» до Watchlist`);
       row.append(rank, art, link, ratingBox, watch); return row;
     }));
     window.CinemaWatchlist?.paintAll();

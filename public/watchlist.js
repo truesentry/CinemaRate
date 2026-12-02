@@ -3,6 +3,12 @@
   let currentUser;
   let entries=[];
   let savedIds=new Set();
+  let toastTimer;
+  let toastState=null;
+  const toast=document.createElement('div');toast.className='watchlist-toast';toast.hidden=true;toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');
+  const toastText=document.createElement('span');const toastClose=document.createElement('button');toastClose.type='button';toastClose.className='watchlist-toast-close';toastClose.setAttribute('aria-label','Закрити повідомлення');toastClose.textContent='×';toast.append(toastText,toastClose);document.body.append(toast);
+  toastClose.addEventListener('click',()=>{clearTimeout(toastTimer);toast.hidden=true;});
+  function showToast(saved){toastState=saved;toastText.textContent=window.CinemaI18n?.t(saved?'watchlistAdded':'watchlistRemoved')||(saved?'Тайтл додано до Watchlist.':'Тайтл прибрано з Watchlist.');toast.hidden=false;toast.classList.remove('is-visible');void toast.offsetWidth;toast.classList.add('is-visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.classList.remove('is-visible');setTimeout(()=>{toast.hidden=true;},220);},3800);}
   async function load(force=false) {
     if(force)loading=null;
     if(!loading)loading=fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(async ({user})=>{
@@ -36,10 +42,12 @@
       if(result.saved){const title=(window.CinemaCatalog||[]).find(item=>item.id===id);savedIds.add(id);entries=[{titleId:id,addedAt:new Date().toISOString(),title},...entries.filter(entry=>entry.titleId!==id)];}
       else {savedIds.delete(id);entries=entries.filter(entry=>entry.titleId!==id);}
       paintAll();document.dispatchEvent(new CustomEvent('cinemarate:watchlist',{detail:{titleId:id,saved:result.saved}}));
+      showToast(Boolean(result.saved));
     } catch(error) { button.title=error.message;button.classList.add('has-error');setTimeout(()=>button.classList.remove('has-error'),2200); }
     finally { button.disabled=false; }
   }
   document.addEventListener('click',event=>{const button=event.target.closest('[data-watchlist-title]');if(!button)return;event.preventDefault();event.stopPropagation();toggle(button);});
   window.CinemaWatchlist={load,has:id=>savedIds.has(id),toggle:button=>toggle(button),paintAll};
+  document.addEventListener('cinemarate:language',()=>{if(toastState!==null&&!toast.hidden)toastText.textContent=window.CinemaI18n?.t(toastState?'watchlistAdded':'watchlistRemoved')||'';});
   load().then(paintAll).catch(()=>{});
 })();

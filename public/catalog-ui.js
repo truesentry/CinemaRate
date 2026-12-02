@@ -20,15 +20,15 @@
     if (typeof item.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(item.posterUrl)) { art.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${item.posterUrl}")`;art.classList.add('has-cover-image'); }
     const orbit = document.createElement('span'); orbit.className = 'art-orbit'; orbit.setAttribute('aria-hidden', 'true');
     const title = document.createElement('strong'); title.textContent = item.title;
-    const rating = document.createElement('span'); rating.className = 'card-score'; rating.textContent = '—';
+    const rating = document.createElement('span'); rating.className = 'card-score';
     const summary = window.CinemaTitleRatings?.[item.id];
-    if (summary?.averageScore != null) rating.textContent = `${summary.averageScore.toFixed(1)} ★`;
-    art.append(orbit, title, rating);
+    art.append(orbit, title);
+    if (summary?.averageScore != null) { rating.textContent = `${summary.averageScore.toFixed(1)} ★`; art.append(rating); }
     const name = document.createElement('h3'); name.textContent = item.ukTitle;
     const meta = document.createElement('p'); meta.textContent = item.year;
     const genre = document.createElement('span'); genre.className = 'type'; genre.textContent = item.genre; meta.append(genre);
     link.append(art, name, meta);
-    const watchlist=document.createElement('button');watchlist.type='button';watchlist.className='watchlist-toggle watchlist-card-button';watchlist.dataset.watchlistTitle=item.id;watchlist.dataset.watchlistName=item.ukTitle;watchlist.dataset.addLabel='＋';watchlist.dataset.removeLabel='✓';watchlist.setAttribute('aria-label',`Додати «${item.ukTitle}» до Watchlist`);watchlist.textContent='＋';
+    const watchlist=document.createElement('button');watchlist.type='button';watchlist.className='watchlist-toggle watchlist-card-button';watchlist.dataset.watchlistTitle=item.id;watchlist.dataset.watchlistName=item.ukTitle;watchlist.dataset.addLabel='＋';watchlist.dataset.removeLabel='−';watchlist.setAttribute('aria-label',`Додати «${item.ukTitle}» до Watchlist`);watchlist.textContent='＋';
     article.append(link,watchlist); return article;
   }
   function render(syncSearch = true) {
