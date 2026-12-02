@@ -230,7 +230,7 @@ authForm.addEventListener('submit', async event => {
 });
 
 logoutButton.addEventListener('click', async () => {
-  if (!window.confirm('Ви впевнені, що хочете вийти з акаунта?')) return;
+  if (!await window.confirmCinemaLogout()) return;
   logoutButton.disabled = true;
   try {
     const response = await fetch('/api/auth/logout', { method: 'POST' });

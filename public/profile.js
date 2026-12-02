@@ -198,8 +198,7 @@ passwordChangeForm.addEventListener('submit', async event => {
   } catch (error) { target.textContent = error.message; controls.forEach(control => { control.disabled = false; }); }
 });
 $('.profile-logout').addEventListener('click', async () => {
-  if (!window.confirm('Ви впевнені, що хочете вийти з акаунта?')) return;
-  if (dirty() && !window.confirm('Є незбережені зміни. Вийти без збереження?')) return;
+  if (!await window.confirmCinemaLogout({ hasUnsavedChanges: dirty() })) return;
   try { await request('/api/auth/logout', { method: 'POST' }); user = null; window.location.href = 'index.html'; }
   catch (error) { $('#page-message').textContent = error.message; }
 });

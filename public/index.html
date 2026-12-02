@@ -56,6 +56,7 @@
             <button type="button" data-release-type="all" aria-pressed="true">Усі</button><button type="button" data-release-type="movie" aria-pressed="false">Фільми</button><button type="button" data-release-type="series" aria-pressed="false">Серіали</button><button type="button" data-release-type="anime" aria-pressed="false">Аніме</button>
           </div>
           <div class="release-extra-controls"><label class="release-search-label" for="release-search">Пошук тайтла</label><input id="release-search" type="search" placeholder="Назва тайтла" /></div>
+          <label class="release-market-label" for="release-market">Регіон<select id="release-market"><option value="all">Усі регіони</option><option value="UA">Україна</option><option value="WORLDWIDE">Світ</option><option value="JP">Японія</option><option value="UNSPECIFIED">Не вказано</option></select></label>
           <div class="release-view-switch" role="group" aria-label="Вигляд календаря"><button type="button" data-release-view="calendar" aria-pressed="true">Календар</button><button type="button" data-release-view="list" aria-pressed="false">Список</button></div>
           <div class="release-month-controls"><button id="release-previous" type="button" aria-label="Попередній місяць">←</button><h3 id="release-month-label" aria-live="polite"></h3><button id="release-next" type="button" aria-label="Наступний місяць">→</button><button id="release-today" type="button">Сьогодні</button></div>
         </div>
@@ -129,6 +130,9 @@
         </div>
       </section>
     </main>
+  <dialog id="logout-dialog" class="logout-dialog" aria-labelledby="logout-dialog-title">
+    <form method="dialog"><span class="logout-dialog-icon" aria-hidden="true">↗</span><p class="eyebrow">АКАУНТ CINEMARATE</p><h2 id="logout-dialog-title">Вийти з акаунта?</h2><p id="logout-dialog-copy">Ви впевнені, що хочете вийти з акаунта?</p><div class="logout-dialog-actions"><button type="submit" value="cancel" class="cancel-edit">Ні, залишитися</button><button type="submit" value="confirm" class="primary-button">Так, вийти</button></div></form>
+  </dialog>
 
     <aside id="guest-toast" class="guest-toast" data-guest-prompt hidden aria-label="Пропозиція створити акаунт">
       <button class="guest-toast-close" type="button" aria-label="Закрити повідомлення">×</button>
@@ -168,6 +172,6 @@
     <script src="header-search.js"></script>
     <script src="catalog-ui.js"></script>
     <script src="search-suggestions.js"></script>
-    <script src="app.js"></script>
+    <script src="logout-confirm.js"></script><script src="app.js"></script>
   </body>
 </html>

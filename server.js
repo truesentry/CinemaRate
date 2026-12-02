@@ -422,9 +422,9 @@ async function handleTrailer(req, res, id) {
       if (host === 'youtu.be') videoId = parsedUrl.pathname.split('/').filter(Boolean)[0] || '';
       else if (['youtube.com','www.youtube.com','m.youtube.com'].includes(host)) {
         if (parsedUrl.pathname === '/watch') videoId = parsedUrl.searchParams.get('v') || '';
-        else if (/^\/(shorts|embed)\/[\w-]{11}\/?$/.test(parsedUrl.pathname)) videoId = parsedUrl.pathname.split('/')[2];
+        else if (/^\/(shorts|embed|live)\/[\w-]{11}\/?$/.test(parsedUrl.pathname)) videoId = parsedUrl.pathname.split('/')[2];
       }
-      if (/^[\w-]{11}$/.test(videoId)) savedUrl = `https://www.youtube-nocookie.com/embed/${videoId}`;
+      if (/^[\w-]{11}$/.test(videoId)) savedUrl = `https://www.youtube.com/embed/${videoId}?controls=1&playsinline=1`;
     }
     if (!savedUrl) return sendJson(res, 400, { message: 'Вставте HTTPS-посилання на YouTube або пряме посилання на MP4/WebM.' });
     const overrides = getCatalogOverrides();

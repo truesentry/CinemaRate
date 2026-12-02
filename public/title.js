@@ -70,11 +70,14 @@ else {
   function showTrailer(url) {
     video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true;
     embed.removeAttribute('src'); embed.hidden = true;
+    $('#trailer-youtube-link').hidden=true;
     if (!url) return;
-    if (/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}$/.test(url)) {
+    const youtubeEmbed=url.match(/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})(?:\?(?:controls=1&)?playsinline=1)?$/);
+    if (youtubeEmbed) {
       embed.src = url; embed.hidden = false; $('#trailer-placeholder').hidden = true;
+      const fallback=$('#trailer-youtube-link');fallback.href=`https://www.youtube.com/watch?v=${youtubeEmbed[1]}`;fallback.hidden=false;
     } else {
-      video.src = url; video.hidden = false; $('#trailer-placeholder').hidden = true;
+      video.src = url; video.hidden = false; $('#trailer-placeholder').hidden = true;$('#trailer-youtube-link').hidden=true;
     }
   }
   video.addEventListener('error', () => {

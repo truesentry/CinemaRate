@@ -41,6 +41,7 @@
   let activeType = 'all';
   let viewMode = 'calendar';
   let titleQuery = '';
+  let activeMarket = 'all';
 
   const typeNames = { movie: 'Фільм', series: 'Серіал', anime: 'Аніме' };
   const dateFor = iso => {
@@ -50,6 +51,7 @@
   const monthKey = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
   const filteredEvents = () => events.filter(event => {
     if (activeType !== 'all' && event.type !== activeType) return false;
+    if (activeMarket !== 'all' && event.market !== activeMarket) return false;
     if (!titleQuery) return true;
     const title = titles.get(event.titleId);
     return `${title.ukTitle} ${title.title}`.toLocaleLowerCase('uk').includes(titleQuery);
@@ -203,6 +205,7 @@
     render();
   }));
   $('#release-search').addEventListener('input',event=>{titleQuery=event.target.value.trim().toLocaleLowerCase('uk');render();});
+  $('#release-market').addEventListener('change',event=>{activeMarket=event.target.value;render();});
   document.querySelectorAll('[data-release-view]').forEach(button=>button.addEventListener('click',()=>{viewMode=button.dataset.releaseView;render();}));
   render();
 })();

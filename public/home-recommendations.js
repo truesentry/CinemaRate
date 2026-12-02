@@ -30,7 +30,7 @@
     embed.removeAttribute('src'); embed.hidden = true;
     trailerEmpty.querySelector('p').textContent = 'Поки його не додано до цього тайтлу.';
     if (item.trailerUrl) {
-      if (/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}$/.test(item.trailerUrl)) { embed.src=item.trailerUrl;embed.hidden=false;video.hidden=true; }
+      if (/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[\w-]{11}(?:\?(?:controls=1&)?playsinline=1)?$/.test(item.trailerUrl)) { embed.src=item.trailerUrl;embed.hidden=false;video.hidden=true; }
       else { video.src = item.trailerUrl; video.hidden = false; }
       trailerEmpty.hidden = true;
     } else {
