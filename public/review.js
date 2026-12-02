@@ -79,6 +79,7 @@ form.addEventListener('submit', async event => {
     if (!response.ok) { if (result.errors) showErrors(result.errors); throw new Error(response.status === 401 ? 'Сесія завершилася. Увійдіть знову в іншій вкладці та повторіть збереження — чернетка тут залишиться.' : result.message); }
     reset(); form.hidden = true; editId = null; history.replaceState(null, '', '/review.html');
     document.querySelector('#saved-review-link').href = `profile.html#review-${result.review.id}`;
+    document.querySelector('#review-success > p:not(.eyebrow)').textContent=data.text?'Оцінка й відгук уже у твоєму профілі.':'Оцінку збережено у твоєму профілі.';
     control('success').hidden = false; control('success').focus();
   } catch (error) { message.textContent = error instanceof TypeError ? 'Немає з’єднання із сервером. Введені дані залишилися — спробуйте ще раз.' : (error.message || 'Не вдалося зберегти відгук. Спробуйте ще раз.'); }
   finally { busy(false); }

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Календар прем’єр фільмів, серіалів і аніме CinemaRate." />
+  <title>Календар прем’єр — CinemaRate</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css" /><link rel="stylesheet" href="redesign.css" />
+</head>
+<body class="profile-page standalone-page calendar-page">
+  <header class="header profile-header">
+    <a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a>
+    <a class="header-catalog" href="index.html#popular"><span>Каталог</span></a>
+    <div data-header-search class="header-search-slot"></div>
+    <div class="header-actions"><a id="header-account" class="login" href="/?auth=login">Увійти</a></div>
+  </header>
+  <main class="standalone-main">
+    <section id="release-calendar" class="release-calendar section" aria-labelledby="release-heading">
+      <div class="section-heading release-section-heading"><div><p class="eyebrow">ПЛАНУЙ ПЕРЕГЛЯДИ</p><h1 id="release-heading">Календар прем’єр</h1><p>Дати виходу фільмів, серіалів та аніме в одному місці.</p></div><span class="release-region-note">Дати з офіційних анонсів</span></div>
+      <div class="release-toolbar">
+        <div class="release-filters" role="group" aria-label="Фільтр за типом тайтлу"><button type="button" data-release-type="all" aria-pressed="true">Усі</button><button type="button" data-release-type="movie" aria-pressed="false">Фільми</button><button type="button" data-release-type="series" aria-pressed="false">Серіали</button><button type="button" data-release-type="anime" aria-pressed="false">Аніме</button></div>
+        <div class="release-extra-controls"><label class="release-search-label" for="release-search">Пошук тайтла</label><input id="release-search" type="search" placeholder="Назва тайтла" /></div>
+        <label class="release-market-label" for="release-market">Регіон<select id="release-market"><option value="all">Усі регіони</option><option value="UA">Україна</option><option value="WORLDWIDE">Світ</option><option value="JP">Японія</option><option value="UNSPECIFIED">Не вказано</option></select></label>
+        <div class="release-view-switch" role="group" aria-label="Вигляд календаря"><button type="button" data-release-view="calendar" aria-pressed="true">Календар</button><button type="button" data-release-view="list" aria-pressed="false">Список</button></div>
+        <div class="release-month-controls"><button id="release-previous" type="button" aria-label="Попередній місяць">←</button><h3 id="release-month-label" aria-live="polite"></h3><button id="release-next" type="button" aria-label="Наступний місяць">→</button><button id="release-today" type="button">Сьогодні</button></div>
+      </div>
+      <div class="release-layout"><div class="release-calendar-card"><div class="release-weekdays" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span></div><div id="release-grid" class="release-grid" role="group" aria-label="Дні місяця"></div><div id="release-list" class="release-list" hidden></div><p id="release-status" class="release-status" role="status" aria-live="polite"></p></div><aside class="release-details" aria-live="polite" aria-label="Релізи вибраного дня"><p class="eyebrow">ВИБРАНИЙ ДЕНЬ</p><h2 id="release-day-heading"></h2><div id="release-day-events" class="release-event-list"></div><section id="release-month-only-section" class="release-month-only-section" hidden><p class="eyebrow">ДЕНЬ ЩЕ НЕ ОГОЛОШЕНО</p><div id="release-month-only" class="release-event-list"></div></section></aside></div>
+      <p class="calendar-signin-hint">Натисни «Нагадати про реліз» на події з точною датою, щоб отримати сповіщення у профілі.</p>
+    </section>
+  </main>
+  <footer class="footer"><a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a><p><a href="news.html">Новини</a> · <a href="index.html#popular">Каталог</a></p><span>© 2026 CinemaRate</span></footer>
+  <script src="preferences.js"></script><script src="catalog-data.js"></script><script src="release-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="release-calendar.js"></script><script src="header-notifications.js"></script>
+</body>
+</html>

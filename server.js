@@ -172,6 +172,45 @@ async function handleReviews(req, res) {
   catch { return sendJson(res, 500, { message: 'Не вдалося зберегти відгук. Дані у формі залишилися — спробуйте ще раз.' }); }
   return sendJson(res, 201, { review });
 }
+
+function summarizeRatings(titleReviews) {
+  const latestByUser = new Map();
+  for (const review of titleReviews) {
+    const previous = latestByUser.get(review.userId);
+    const timestamp = review.updatedAt || review.createdAt;
+    if (!previous || timestamp > (previous.updatedAt || previous.createdAt)) latestByUser.set(review.userId, review);
+  }
+  const scores = [...latestByUser.values()].map(review => review.score).filter(score => Number.isInteger(score) && score >= 1 && score <= 10);
+  return { averageScore: scores.length ? Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1)) : null, ratingCount: scores.length };
+}
+
+async function handlePublicTitleReviews(req, res, id) {
+  if (req.method !== 'GET') return sendJson(res, 405, { message: 'Метод не підтримується.' });
+  const title = getPublicCatalog().find(item => item.id === id);
+  if (!title) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
+  const names = [title.title, title.ukTitle].map(value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk'));
+  const titleReviews = getReviews().filter(review => review.type === title.type && names.includes(String(review.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk')));
+  const users = new Map(getUsers().map(user => [user.id, user.nickname || user.name || 'Глядач']));
+  const current = currentUser(req);
+  const publicReviews = titleReviews.filter(review => typeof review.text === 'string' && review.text.trim().length > 0).map(review => ({
+    id: review.id, score: review.score, text: review.text, watchedOn: review.watchedOn || '', spoilers: Boolean(review.spoilers),
+    season: review.season || null, createdAt: review.updatedAt || review.createdAt,
+    authorName: users.get(review.userId) || 'Глядач', isMine: Boolean(current && review.userId === current.id)
+  })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return sendJson(res, 200, { ...summarizeRatings(titleReviews), reviews: publicReviews });
+}
+
+async function handleTitleRatings(req, res) {
+  if (req.method !== 'GET') return sendJson(res, 405, { message: 'Метод не підтримується.' });
+  const reviews = getReviews();
+  const ratings = {};
+  for (const title of getPublicCatalog()) {
+    const names = [title.title, title.ukTitle].map(value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk'));
+    const matches = reviews.filter(review => review.type === title.type && names.includes(String(review.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk')));
+    ratings[title.id] = summarizeRatings(matches);
+  }
+  return sendJson(res, 200, { ratings });
+}
 const sessions = new Map();
 const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000;
 const mimeTypes = {
@@ -747,6 +786,9 @@ http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/notifications' || url.pathname === '/api/notifications/read-all' || url.pathname === '/api/notifications/subscriptions' || /^\/api\/notifications\/subscriptions\/[a-z0-9-]{1,80}$/i.test(url.pathname) || /^\/api\/notifications\/[a-f0-9-]{36}\/read$/i.test(url.pathname)) return await handleNotifications(req, res, url.pathname);
   if (url.pathname === '/api/admin/users' || /^\/api\/admin\/users\/[a-f0-9-]{36}\/role$/i.test(url.pathname)) return await handleAdmin(req, res, url.pathname);
+  if (url.pathname === '/api/title-ratings') return await handleTitleRatings(req, res);
+  const publicTitleReviews = url.pathname.match(/^\/api\/titles\/([a-z0-9-]{1,80})\/reviews$/i);
+  if (publicTitleReviews) return await handlePublicTitleReviews(req, res, publicTitleReviews[1]);
   const avatarRoute = url.pathname.match(/^\/api\/avatars\/([a-f0-9-]{36})\/([a-f0-9-]{36}\.webp)$/i);
   if (avatarRoute) {
     const account = currentUser(req);

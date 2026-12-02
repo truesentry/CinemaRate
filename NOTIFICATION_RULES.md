@@ -8,10 +8,10 @@ Users can subscribe to an exact dated release from the release calendar. The ser
 
 ## Delivery and recipient
 
-- Channel: in-app notification center only; no email, browser push, or real-time service.
+- Channel: in-app notification center only; no email or operating-system browser push. Open site pages check for new messages every 45 seconds while the account is signed in.
 - Timing: immediately after a successful first trailer save.
 - Recipient: distinct account IDs that own at least one review whose title matches the updated catalog item. The trailer editor is not notified about their own change.
-- A trailer notification is created only after the URL is saved. Release reminders are checked when the signed-in user loads notifications, on or after the subscribed date. Both are idempotent by event key and recipient.
+- A trailer notification is created only after the URL is saved. Release reminders are checked when a signed-in page loads notifications, on or after the subscribed date. Both are idempotent by event key and recipient.
 - A notification stores recipient ID, title ID, event key, short message, creation time, and read time. It never copies review text or rating.
 
 ## Access and user actions
@@ -19,6 +19,7 @@ Users can subscribe to an exact dated release from the release calendar. The ser
 - Every notification API requires a session and returns or mutates only records whose recipient ID equals that session's user ID.
 - The action opens the public title page. The link does not grant access to private reviews or bypass title permissions.
 - Users can mark one notification read or mark all their notifications read. Read state persists across reloads; unread count is derived from records.
+- The header bell shows the unread count, the message list, and a short in-page toast for new messages. The profile keeps the full notification center.
 - Release subscriptions are private to their owner and can be created or removed only for an existing event with an exact date.
 - Empty state, loading/error retry, and unauthorized session behavior are shown in the profile notification center.
 

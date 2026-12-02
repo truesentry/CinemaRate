@@ -1,0 +1,53 @@
+(() => {
+  const header = document.querySelector('.header');
+  if (!header) return;
+  const footer=document.querySelector('.footer');
+  if(footer&&!footer.querySelector('a[href="calendar.html"]')&&!footer.querySelector('a[href="news.html"]')){const links=document.createElement('p');links.className='footer-site-links';links.innerHTML='<a href="calendar.html">Календар прем’єр</a><span aria-hidden="true"> · </span><a href="news.html">Новини</a>';footer.append(links);}
+  const actions = header.querySelector('.header-actions') || document.createElement('div');
+  if (!actions.classList.contains('header-actions')) { actions.className='header-actions';header.append(actions); }
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'header-notification-button'; button.setAttribute('aria-label', 'Сповіщення'); button.setAttribute('aria-expanded', 'false'); button.setAttribute('aria-controls', 'header-notification-panel');
+  button.hidden = true;
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="header-notification-count" hidden></span>';
+  const panel = document.createElement('section'); panel.className = 'header-notification-panel'; panel.id = 'header-notification-panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Сповіщення');
+  const heading = document.createElement('div'); heading.className = 'header-notification-heading';
+  const title = document.createElement('strong'); title.textContent = 'Сповіщення';
+  const readAll = document.createElement('button'); readAll.type = 'button'; readAll.textContent = 'Прочитати всі';
+  heading.append(title, readAll);
+  const list = document.createElement('div'); list.className = 'header-notification-list'; list.setAttribute('aria-live','polite');
+  const empty = document.createElement('p'); empty.className = 'header-notification-empty'; empty.textContent = 'Поки немає сповіщень.';
+  const allLink = document.createElement('a'); allLink.className = 'header-notification-all'; allLink.href = 'profile.html#notifications-panel'; allLink.textContent = 'Усі сповіщення →';
+  panel.append(heading,list,empty,allLink); actions.prepend(panel,button);
+  let signedIn = false; let loading = false; let previousIds = new Set(); let hideToastTimer;
+  const toast = document.createElement('div'); toast.className='notification-toast';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');document.body.append(toast);
+  async function loadNotifications(announce = false) {
+    if (loading) return;
+    loading=true;
+    try {
+      const response=await fetch('/api/notifications',{cache:'no-store'});
+      if(response.status===401){signedIn=false;button.hidden=true;panel.hidden=true;return;}
+      if(!response.ok)throw new Error();
+      signedIn=true;button.hidden=false;
+      const data=await response.json();const entries=data.notifications||[];
+      const count=button.querySelector('.header-notification-count');count.hidden=!data.unreadCount;count.textContent=data.unreadCount>99?'99+':String(data.unreadCount);
+      list.replaceChildren();empty.hidden=entries.length>0;readAll.hidden=!data.unreadCount;
+      entries.forEach(entry=>{
+        const link=document.createElement('a');link.className=`header-notification-item${entry.readAt?'':' is-unread'}`;link.href=`title.html?item=${encodeURIComponent(entry.titleId)}`;
+        const message=document.createElement('span');message.textContent=entry.message;
+        const time=document.createElement('time');time.dateTime=entry.createdAt;time.textContent=new Intl.DateTimeFormat('uk-UA',{dateStyle:'medium',timeStyle:'short'}).format(new Date(entry.createdAt));
+        link.append(message,time);link.addEventListener('click',async event=>{if(!entry.readAt){event.preventDefault();try{await fetch(`/api/notifications/${encodeURIComponent(entry.id)}/read`,{method:'POST'});}finally{location.assign(link.href);}}});list.append(link);
+      });
+      if(announce){const newEntry=entries.find(entry=>!entry.readAt&&!previousIds.has(entry.id));if(newEntry){toast.textContent=newEntry.message;toast.classList.add('is-visible');clearTimeout(hideToastTimer);hideToastTimer=setTimeout(()=>toast.classList.remove('is-visible'),5500);}}
+      previousIds=new Set(entries.map(entry=>entry.id));
+    }catch{button.hidden=!signedIn;}
+    finally{loading=false;}
+  }
+  button.addEventListener('click',()=>{const open=panel.hidden;panel.hidden=!open;button.setAttribute('aria-expanded',String(open));if(open)loadNotifications();});
+  readAll.addEventListener('click',async()=>{readAll.disabled=true;try{await fetch('/api/notifications/read-all',{method:'POST'});await loadNotifications();}finally{readAll.disabled=false;}});
+  document.addEventListener('pointerdown',event=>{if(!panel.contains(event.target)&&!button.contains(event.target)){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
+  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{signedIn=Boolean(user);button.hidden=!signedIn;if(signedIn)loadNotifications();}).catch(()=>{});
+  window.setInterval(()=>{if(signedIn)loadNotifications(true);},45000);
+  const accountLink=document.querySelector('#header-account');
+  if(accountLink)fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{if(user){accountLink.href='profile.html';accountLink.textContent=user.nickname||user.name;}}).catch(()=>{});
+})();

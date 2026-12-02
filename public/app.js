@@ -23,7 +23,7 @@ const authQuery = new URLSearchParams(window.location.search);
 const guestToast = document.querySelector('#guest-toast');
 let guestToastTimer;
 let guestToastHideTimer;
-const nextPage = ['profile', 'review', 'title', 'admin'].includes(authQuery.get('next')) ? `/${authQuery.get('next')}.html` : null;
+const nextPage = ['profile', 'review', 'title', 'admin', 'calendar', 'news'].includes(authQuery.get('next')) ? `/${authQuery.get('next')}.html` : null;
 const destination = new URL(nextPage || '/', location.origin);
 if (nextPage === '/review.html' || nextPage === '/title.html') {
   if (/^[a-f0-9-]{36}$/i.test(authQuery.get('edit') || '')) destination.searchParams.set('edit', authQuery.get('edit'));
@@ -37,6 +37,7 @@ let authTrigger;
 
 function setAuthMode(mode) {
   authMode = mode;
+  authForm.dataset.mode = mode;
   const registering = mode === 'register';
   const resetting = mode === 'reset';
   nameField.hidden = !registering;
@@ -49,6 +50,7 @@ function setAuthMode(mode) {
   forgotPassword.hidden = registering || resetting;
   authSwitch.parentElement.hidden = false;
   passwordInput.autocomplete = registering ? 'new-password' : 'current-password';
+  passwordInput.maxLength = registering ? 20 : 128;
   passwordInput.type = 'password';
   passwordToggle.textContent = 'Показати';
   passwordToggle.setAttribute('aria-label', 'Показати пароль');
@@ -62,6 +64,8 @@ function setAuthMode(mode) {
   authSwitch.textContent = resetting ? 'Повернутися до входу' : registering ? 'Увійти' : 'Створити акаунт';
   message.textContent = '';
   message.classList.remove('success');
+  authSubmit.disabled = false;
+  authForm.setAttribute('aria-busy', 'false');
 }
 
 function openAuth(mode) {
@@ -78,6 +82,7 @@ function openAuth(mode) {
   authModal.classList.add('open');
   authModal.setAttribute('aria-hidden', 'false');
   document.body.classList.add('auth-open');
+  authModal.scrollTop = 0;
   setTimeout(() => document.querySelector(authMode === 'register' ? '#auth-name' : '#auth-email').focus(), 50);
 }
 
@@ -146,8 +151,12 @@ forgotPassword.addEventListener('click', () => {
 });
 authSwitch.addEventListener('click', () => {
   if (authPending) return;
+  const email = document.querySelector('#auth-email').value;
+  const nickname = nameInput.value;
   setAuthMode(authMode === 'reset' ? 'login' : authMode === 'login' ? 'register' : 'login');
   authForm.reset();
+  document.querySelector('#auth-email').value = email;
+  if (authMode === 'register') nameInput.value = nickname;
   document.querySelector(authMode === 'register' ? '#auth-name' : '#auth-email').focus();
 });
 authModal.addEventListener('click', event => { if (event.target === authModal) closeAuth(); });
@@ -211,7 +220,7 @@ authForm.addEventListener('submit', async event => {
     if (!response.ok) throw new Error(result.message);
     message.textContent = result.message;
     message.classList.add('success');
-    if (submittedMode === 'reset') { authForm.reset(); return; }
+    if (submittedMode === 'reset') { passwordInput.value = ''; return; }
     showUser(result.user);
     authPending = false;
     closeAuth();

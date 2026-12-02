@@ -26,13 +26,13 @@
         <label class="review-field" id="season-field" for="review-season" hidden>Сезон <span class="field-hint">Від 1 до 100</span><input id="review-season" name="season" type="number" min="1" max="100" step="1" disabled aria-describedby="error-season" /><span id="error-season" class="field-error"></span></label>
         <label class="review-field review-date-field" for="review-watchedOn"><span class="review-date-title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>Дата перегляду</span><span class="field-hint">Необов’язково · до сьогодні</span><input id="review-watchedOn" name="watchedOn" type="date" min="1900-01-01" aria-describedby="error-watchedOn" /><span id="error-watchedOn" class="field-error"></span></label>
       </div>
-      <label class="review-field" for="review-text">Твій відгук <span class="field-hint">Обов’язково · 20–2000 символів</span><textarea id="review-text" name="text" rows="6" maxlength="2000" required aria-describedby="error-text"></textarea><span id="error-text" class="field-error"></span></label>
+      <label class="review-field" for="review-text">Твій відгук <span class="field-hint">Необов’язково · якщо додаєш текст, напиши 20–2000 символів</span><textarea id="review-text" name="text" rows="6" maxlength="2000" aria-describedby="error-text"></textarea><span id="error-text" class="field-error"></span></label>
       <label class="spoilers-control"><input id="review-spoilers" name="spoilers" type="checkbox" aria-describedby="error-spoilers" />Містить спойлери — сховати текст до відкриття</label><span id="error-spoilers" class="field-error"></span>
-      <p class="review-note">Відгук зберігається у твоєму профілі. Поля без позначки «необов’язково» потрібно заповнити.</p>
+      <p class="review-note">Оцінка обов’язкова, текст відгуку — за бажанням. Якщо додаєш текст, напиши від 20 до 2000 символів.</p>
       <p id="review-message" role="status" aria-live="polite"></p>
       <div class="review-actions"><button class="primary-button" id="submit-review" type="submit">Зберегти відгук →</button><button class="cancel-edit" id="cancel-review" type="button">Скасувати</button></div>
     </form>
   </main>
-  <script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="review-validation.js"></script><script src="review.js"></script>
+  <script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="review-validation.js"></script><script src="review.js"></script><script src="header-notifications.js"></script>
 </body>
 </html>

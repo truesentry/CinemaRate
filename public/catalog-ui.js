@@ -18,7 +18,11 @@
     const link = document.createElement('a'); link.href = `title.html?item=${encodeURIComponent(item.id)}`; link.setAttribute('aria-label', `Відкрити ${item.title}`);
     const art = document.createElement('div'); art.className = `poster catalog-art palette-${item.palette}`;
     const orbit = document.createElement('span'); orbit.className = 'art-orbit'; orbit.setAttribute('aria-hidden', 'true');
-    const title = document.createElement('strong'); title.textContent = item.title; art.append(orbit, title);
+    const title = document.createElement('strong'); title.textContent = item.title;
+    const rating = document.createElement('span'); rating.className = 'card-score'; rating.textContent = '—';
+    const summary = window.CinemaTitleRatings?.[item.id];
+    if (summary?.averageScore != null) rating.textContent = `${summary.averageScore.toFixed(1)} ★`;
+    art.append(orbit, title, rating);
     const name = document.createElement('h3'); name.textContent = item.ukTitle;
     const meta = document.createElement('p'); meta.textContent = item.year;
     const genre = document.createElement('span'); genre.className = 'type'; genre.textContent = item.genre; meta.append(genre);
@@ -57,4 +61,9 @@
   window.addEventListener('popstate', () => { clearTimeout(timer); state = engine.fromURL(location.href, data); render(); });
   window.CinemaDiscovery = { search(q, type = state.type) { apply({ q, type }); } };
   apply({}, 'replace');
+  fetch('/api/title-ratings', { cache: 'no-store' }).then(response => response.ok ? response.json() : null).then(result => {
+    if (!result?.ratings) return;
+    window.CinemaTitleRatings = result.ratings;
+    render(false);
+  }).catch(() => {});
 })();

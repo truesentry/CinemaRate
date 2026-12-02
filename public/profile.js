@@ -104,7 +104,7 @@ async function loadNotifications() {
   $('#notifications-retry').hidden = true; message.textContent = 'Завантажуємо сповіщення…';
   try {
     const { notifications, unreadCount } = await request('/api/notifications');
-    list.replaceChildren(); message.textContent = notifications.length ? '' : 'Поки немає сповіщень. Тут з’являться нові трейлери до тайтлів, які ти оцінював.';
+    list.replaceChildren(); message.textContent = notifications.length ? '' : 'Поки немає сповіщень. Тут з’являться оновлення про тайтли та прем’єри, за якими ти стежиш.';
     const badge = $('#notification-count'); badge.hidden = !unreadCount; badge.textContent = String(unreadCount);
     $('#notifications-read-all').hidden = !unreadCount;
     for (const entry of notifications) {
@@ -211,7 +211,7 @@ async function loadReviews() {
   try {
     const { reviews } = await request('/api/reviews');
     $('#rating-count').textContent = reviews.length;
-    $('#review-count').textContent = reviews.length;
+    $('#review-count').textContent = reviews.filter(review => review.text?.trim()).length;
     $('#mean-score').textContent = reviews.length ? (reviews.reduce((total, review) => total + review.score, 0) / reviews.length).toFixed(1) : '—';
     $('#empty-reviews').hidden = reviews.length > 0;
     $('#my-reviews').replaceChildren();
@@ -223,7 +223,7 @@ async function loadReviews() {
       if (item) { const link = document.createElement('a'); link.href = `title.html?item=${item.id}`; link.textContent = review.title; title.replaceChildren(link); }
       const meta = document.createElement('p'); meta.className = 'saved-review-meta';
       meta.textContent = `${{ movie: 'Фільм', series: 'Серіал', anime: 'Аніме' }[review.type]}${review.season ? ` · сезон ${review.season}` : ''} · ${review.score}/10${review.watchedOn ? ` · Переглянуто ${review.watchedOn}` : ''}`;
-      const text = document.createElement('p'); text.className = 'saved-review-text'; text.textContent = review.text;
+      const text = document.createElement('p'); text.className = 'saved-review-text'; text.textContent = review.text?.trim() || 'Збережена оцінка без письмового відгуку.';
       article.append(title, meta);
       if (review.spoilers) { const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'Містить спойлери — показати відгук'; details.append(summary, text); article.append(details); }
       else article.append(text);

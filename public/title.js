@@ -1,24 +1,70 @@
 const $ = selector => document.querySelector(selector);
 const item = CinemaCatalog.find(entry => entry.id === new URLSearchParams(location.search).get('item'));
 const labels = { movie: 'Фільм', series: 'Серіал', anime: 'Аніме' };
+function ukrainianCount(value, forms) { const mod100=value%100;const mod10=value%10;return forms[mod100>=11&&mod100<=14?2:mod10===1?0:mod10>=2&&mod10<=4?1:2]; }
 function cover(entry) {
   const art = document.createElement('div'); art.className = `poster catalog-art palette-${entry.palette}`;
   const orbit = document.createElement('span'); orbit.className = 'art-orbit'; orbit.setAttribute('aria-hidden', 'true');
   const name = document.createElement('strong'); name.textContent = entry.title;
   art.append(orbit, name); return art;
 }
+let viewer = null;
+let editingReviewId = null;
+let submittingReview = false;
+let reviewRequestId = crypto.randomUUID();
+const scorePicker = $('#community-review-form .rating-picker');
+for (let score = 1; score <= 10; score += 1) {
+  const button = document.createElement('button'); button.type = 'button'; button.className = 'rating-choice'; button.dataset.score = String(score); button.setAttribute('role', 'radio'); button.setAttribute('aria-checked', 'false'); button.textContent = String(score);
+  button.addEventListener('click', () => setRating(score)); scorePicker.append(button);
+}
+function setRating(score) {
+  $('#inline-review-score').value = String(score); $('#inline-rating-value').textContent = `${score}/10`;
+  scorePicker.querySelectorAll('.rating-choice').forEach(button => { const active = Number(button.dataset.score) === score; button.setAttribute('aria-checked', String(active)); button.classList.toggle('is-selected', active); });
+  $('#inline-error-score').textContent = '';
+}
+function showReviewErrors(errors) {
+  for (const name of ['score','season','text','watchedOn']) $(`#inline-error-${name}`).textContent = errors[name] || '';
+}
+function reviewPayload() {
+  const seasonField = $('#inline-review-season');
+  return { title: item.title, type: item.type, score: $('#inline-review-score').value ? Number($('#inline-review-score').value) : null,
+    text: $('#inline-review-text').value, watchedOn: $('#inline-review-date').value, spoilers: $('#inline-review-spoilers').checked,
+    season: seasonField.disabled || !seasonField.value ? null : Number(seasonField.value) };
+}
 function renderReview(review) {
-  const article = document.createElement('article'); article.className = 'saved-review';
-  const heading = document.createElement('h3'); heading.textContent = `${review.score}/10${review.season ? ` · сезон ${review.season}` : ''}`;
-  const date = document.createElement('p'); date.className = 'saved-review-meta';
-  date.textContent = review.watchedOn ? `Переглянуто ${review.watchedOn}` : 'Збережено у твоєму профілі';
-  const text = document.createElement('p'); text.className = 'saved-review-text'; text.textContent = review.text;
-  article.append(heading, date);
-  if (review.spoilers) { const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'Містить спойлери — показати'; details.append(summary, text); article.append(details); }
-  else article.append(text);
-  const edit = document.createElement('a'); edit.href = `review.html?edit=${encodeURIComponent(review.id)}`; edit.textContent = 'Редагувати відгук ↗'; edit.className = 'back-link'; article.append(edit);
+  const article = document.createElement('article'); article.className = 'community-review-card';
+  const header = document.createElement('div'); header.className = 'community-review-heading';
+  const person = document.createElement('div'); person.className = 'community-review-person';
+  const avatar = document.createElement('span'); avatar.className = 'community-review-avatar'; avatar.textContent = (review.authorName || 'Г').slice(0,1).toLocaleUpperCase('uk');
+  const author = document.createElement('strong'); author.textContent = review.authorName || 'Глядач';
+  person.append(avatar,author);
+  const score = document.createElement('strong'); score.className = 'community-review-score'; score.textContent = `★ ${review.score}/10`;
+  header.append(person,score);
+  const meta = document.createElement('p'); meta.className = 'community-review-meta';
+  const dateValue = review.watchedOn ? new Date(`${review.watchedOn}T00:00:00`) : new Date(review.createdAt);
+  const dateText = new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:'long',year:'numeric'}).format(dateValue);
+  meta.textContent = `${review.watchedOn ? `Переглянуто ${dateText}` : dateText}${review.season ? ` · сезон ${review.season}` : ''}`;
+  const text = document.createElement('p'); text.className = 'community-review-text'; text.textContent = review.text;
+  article.append(header,meta);
+  if (review.spoilers) { const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Містить спойлери — показати';details.append(summary,text);article.append(details); } else article.append(text);
+  if (review.isMine) { const edit=document.createElement('button');edit.type='button';edit.className='community-review-edit';edit.textContent='Редагувати свій відгук';edit.addEventListener('click',()=>editReview(review));article.append(edit); }
   return article;
 }
+function editReview(review) {
+  editingReviewId = review.id; $('#inline-review-title').value=item.title;$('#inline-review-type').value=item.type;
+  setRating(review.score);$('#inline-review-text').value=review.text;$('#inline-text-count').textContent=`${review.text.length}/2000`;
+  $('#inline-review-date').value=review.watchedOn||'';$('#inline-review-spoilers').checked=review.spoilers;$('#inline-review-season').value=review.season||'';
+  $('#community-form-title').textContent='Редагувати свій відгук';$('#community-submit').textContent='Зберегти зміни →';$('#community-cancel').hidden=false;
+  $('#community-review-form').scrollIntoView({behavior:'smooth',block:'center'});$('#inline-review-text').focus({preventScroll:true});
+}
+function resetCommunityForm() {
+  editingReviewId=null;reviewRequestId=crypto.randomUUID();
+  $('#community-review-form').reset();$('#inline-review-title').value=item.title;$('#inline-review-type').value=item.type;$('#inline-review-score').value='';$('#inline-rating-value').textContent='Не оцінено';
+  $('#inline-text-count').textContent='0/2000';$('#community-form-title').textContent='Оціни тайтл';$('#community-submit').textContent='Опублікувати оцінку →';$('#community-cancel').hidden=true;
+  scorePicker.querySelectorAll('.rating-choice').forEach(button=>{button.setAttribute('aria-checked','false');button.classList.remove('is-selected');});
+  showReviewErrors({});$('#community-form-message').textContent='';seasonState();
+}
+function seasonState() { const visible=item?.type==='series'||item?.type==='anime';$('#inline-season-field').hidden=!visible;$('#inline-review-season').disabled=!visible;$('#inline-review-season').required=visible;if(!visible)$('#inline-review-season').value=''; }
 async function loadDiary() {
   $('#title-reviews-status').textContent = 'Завантажуємо твої враження…'; $('#title-retry').hidden = true;
   $('#title-guest').hidden = true; $('#title-no-reviews').hidden = true; $('#title-reviews').replaceChildren();
@@ -26,28 +72,31 @@ async function loadDiary() {
   try {
     const response = await fetch('/api/auth/me', { cache: 'no-store' });
     if (!response.ok) throw new Error();
-    const { user } = await response.json(); window.applyPreferences(user?.settings);
+    const { user } = await response.json(); viewer=user;window.applyPreferences(user?.settings);
     $('#title-account').textContent = user ? 'Мій профіль' : 'Увійти';
     $('#title-account').href = user ? 'profile.html' : $('#title-login').href;
-    $('#diary-profile').hidden = !user;
     const canManageTrailers = ['producer', 'admin'].includes(user?.role);
     $('#trailer-editor').hidden = !canManageTrailers;
     if (canManageTrailers) {
       $('#trailer-url').value = item.trailerUrl || '';
       $('#remove-trailer').hidden = !item.trailerUrl;
     }
-    if (!user) { $('#title-guest').hidden = false; $('#title-reviews-status').textContent = ''; return; }
-    const responseReviews = await fetch('/api/reviews', { cache: 'no-store' });
-    if (!responseReviews.ok) throw new Error();
-    const { reviews } = await responseReviews.json();
-    // The endpoint returns only the current user's records. Existing records have no catalog ID.
-    const normalize = value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-    const mine = reviews.filter(review => review.type === item.type && [item.title, item.ukTitle].some(name => normalize(review.title) === normalize(name)));
-    mine.forEach(review => $('#title-reviews').append(renderReview(review)));
-    $('#title-no-reviews').hidden = mine.length > 0;
-    if (mine.length) { $('#title-score').textContent = `${mine[0].score}/10`; $('#title-score-hint').textContent = 'Остання збережена оцінка'; }
+    const aggregateResponse=await fetch(`/api/titles/${encodeURIComponent(item.id)}/reviews`,{cache:'no-store'});
+    if(!aggregateResponse.ok)throw new Error();
+    const aggregate=await aggregateResponse.json();
+    $('#title-score').textContent=aggregate.averageScore==null?'—':aggregate.averageScore.toFixed(1);
+    $('#title-score-hint').textContent=aggregate.ratingCount?`${aggregate.ratingCount} ${ukrainianCount(aggregate.ratingCount,['оцінка','оцінки','оцінок'])} від глядачів`:'Поки що немає оцінок';
+    $('#review-count-label').textContent=`${aggregate.reviews.length} ${ukrainianCount(aggregate.reviews.length,['відгук','відгуки','відгуків'])} · ${aggregate.ratingCount} ${ukrainianCount(aggregate.ratingCount,['оцінка','оцінки','оцінок'])}`;
+    aggregate.reviews.forEach(review=>$('#title-reviews').append(renderReview(review)));
+    $('#title-no-reviews').hidden=aggregate.reviews.length>0;
+    if(!aggregate.reviews.length){$('#title-no-reviews h3').textContent=aggregate.ratingCount?'Оцінки вже є — додай відгук':'Будь першим, хто оцінить цей тайтл';$('#title-no-reviews p').textContent=aggregate.ratingCount?'Оціни тайтл або поділися враженнями письмово.':'Твоя оцінка та відгук допоможуть іншим глядачам.';}
+    $('#title-guest').hidden=Boolean(user);
+    $('#community-review-form').hidden=!user;
+    if(user){
+      $('#inline-review-title').value=item.title;$('#inline-review-type').value=item.type;$('#inline-review-date').max=ReviewValidation.today();seasonState();
+    }
     $('#title-reviews-status').textContent = '';
-  } catch { $('#title-reviews-status').textContent = 'Не вдалося завантажити твої враження. Перевір з’єднання та спробуй ще раз.'; $('#title-retry').hidden = false; }
+  } catch { $('#title-reviews-status').textContent = 'Не вдалося завантажити оцінки та відгуки. Перевір з’єднання та спробуй ще раз.'; $('#title-retry').hidden = false; }
 }
 if (!item) { $('#title-not-found').hidden = false; document.title = 'Тайтл не знайдено — CinemaRate'; }
 else {
@@ -91,7 +140,7 @@ else {
   }
   $('#fact-name').textContent = item.title; $('#fact-type').textContent = labels[item.type]; $('#fact-year').textContent = item.year;
   $('#fact-year-label').textContent = item.type === 'movie' ? 'Рік виходу' : 'Рік початку'; $('#fact-genre').textContent = item.genre;
-  $('#title-review-link').href = `review.html?item=${item.id}`;
+  $('#title-review-link').href = '#community-reviews';
   $('#title-login').href = `/?auth=login&next=title&item=${item.id}`;
   $('#title-register').href = `/?auth=register&next=title&item=${item.id}`;
   $('#title-account').href = $('#title-login').href;
@@ -142,6 +191,22 @@ else {
   $('#remove-trailer').addEventListener('click', () => {
     if (window.confirm('Видалити трейлер цього тайтлу?')) saveTrailer('DELETE');
   });
+  $('#inline-review-text').addEventListener('input',()=>{$('#inline-text-count').textContent=`${$('#inline-review-text').value.length}/2000`;$('#community-form-message').textContent='';if(!editingReviewId)$('#community-submit').textContent=$('#inline-review-text').value.trim()?'Опублікувати оцінку й відгук →':'Опублікувати оцінку →';});
+  $('#community-review-form').addEventListener('submit',async event=>{
+    event.preventDefault();if(submittingReview||!viewer)return;
+    const payload=reviewPayload();const {errors}=ReviewValidation.validate(payload);showReviewErrors(errors);
+    if(Object.keys(errors).length){$('#community-form-message').textContent='Перевір позначені поля.';return;}
+    submittingReview=true;const submit=$('#community-submit');submit.disabled=true;submit.textContent=editingReviewId?'Зберігаємо зміни…':'Публікуємо…';
+    $('#community-form-message').textContent='Зберігаємо оцінку та відгук…';
+    try{
+      const response=await fetch(editingReviewId?`/api/reviews/${encodeURIComponent(editingReviewId)}`:'/api/reviews',{method:editingReviewId?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,season:item.type==='movie'?undefined:payload.season,requestId:reviewRequestId})});
+      const result=await response.json();if(!response.ok){if(result.errors)showReviewErrors(result.errors);throw new Error(result.message||'Не вдалося зберегти відгук.');}
+      resetCommunityForm();$('#community-form-message').textContent='Дякуємо! Оцінку й відгук опубліковано.';await loadDiary();
+      $('#community-review-form').scrollIntoView({behavior:'smooth',block:'start'});
+    }catch(error){$('#community-form-message').textContent=error.message==='Failed to fetch'?'Немає з’єднання із сервером. Спробуй ще раз.':error.message;}
+    finally{submittingReview=false;submit.disabled=false;submit.textContent=editingReviewId?'Зберегти зміни →':$('#inline-review-text').value.trim()?'Опублікувати оцінку й відгук →':'Опублікувати оцінку →';}
+  });
+  $('#community-cancel').addEventListener('click',resetCommunityForm);
   $('#title-retry').addEventListener('click', loadDiary); loadDiary();
 }
 window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
