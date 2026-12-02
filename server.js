@@ -6,6 +6,7 @@ const reviewValidation = require('./public/review-validation');
 const catalog = require('./public/catalog-data');
 const seededReleases = require('./public/release-data');
 const avatarStorage = require('./avatar-storage');
+const titleCoverStorage = require('./title-cover-storage');
 
 const port = process.env.PORT || 3000;
 const publicDir = path.join(__dirname, 'public');
@@ -408,11 +409,42 @@ async function handleContentManagement(req,res,pathname) {
     const {value,errors}=validateManagedTitle(payload);
     if (Object.keys(errors).length) return sendJson(res,400,{message:'Перевірте поля форми.',errors});
     const id=crypto.randomUUID().replace(/-/g,'');
-    const item={id,title:value.title,ukTitle:value.ukTitle,year:value.year,type:value.type,genre:value.genre,description:value.description,source:value.source,creditsLabel:value.creditsLabel || (value.type==='anime'?'Актори озвучення':'У головних ролях'),credits:value.credits,trailerUrl:null,palette:getPublicCatalog().length%6};
+    const item={id,title:value.title,ukTitle:value.ukTitle,year:value.year,type:value.type,genre:value.genre,description:value.description,source:value.source,creditsLabel:value.creditsLabel || (value.type==='anime'?'Актори озвучення':'У головних ролях'),credits:value.credits,trailerUrl:null,posterUrl:null,palette:getPublicCatalog().length%6};
     const additions=fs.existsSync(customTitlesFile)?JSON.parse(fs.readFileSync(customTitlesFile,'utf8')):[];
     additions.push(item); saveJsonAtomically(customTitlesFile,additions);
     return sendJson(res,201,{item,message:'Тайтл додано до каталогу.'});
   }
+  const titleCoverEdit = pathname.match(/^\/api\/manage\/titles\/([a-z0-9-]{1,80})\/cover$/i);
+  if (titleCoverEdit && ['PUT','DELETE'].includes(req.method)) {
+    const current = getPublicCatalog().find(item => item.id === titleCoverEdit[1]);
+    if (!current) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
+    const overrides = fs.existsSync(titleOverridesFile) ? JSON.parse(fs.readFileSync(titleOverridesFile, 'utf8')) : {};
+    const updated = { ...(overrides[current.id] || {}) };
+    const previousFile = titleCoverStorage.storedFilename(current.posterUrl);
+    if (req.method === 'DELETE') {
+      delete updated.posterUrl;
+      overrides[current.id] = updated;
+      saveJsonAtomically(titleOverridesFile, overrides);
+      if (previousFile) titleCoverStorage.remove(dataDir, previousFile);
+      return sendJson(res, 200, { item: { ...current, posterUrl: null }, message: 'Обкладинку прибрано.' });
+    }
+    let image;
+    try { image = await titleCoverStorage.readImage(req); }
+    catch (error) { return sendJson(res, error.status || 400, { message: error.message || 'Не вдалося прочитати обкладинку.' }); }
+    const file = titleCoverStorage.filename();
+    try {
+      titleCoverStorage.save(dataDir, file, image);
+      updated.posterUrl = `/api/title-covers/${file}`;
+      overrides[current.id] = updated;
+      saveJsonAtomically(titleOverridesFile, overrides);
+      if (previousFile) titleCoverStorage.remove(dataDir, previousFile);
+    } catch {
+      titleCoverStorage.remove(dataDir, file);
+      return sendJson(res, 500, { message: 'Не вдалося зберегти обкладинку. Спробуйте ще раз.' });
+    }
+    return sendJson(res, 200, { item: { ...current, posterUrl: updated.posterUrl }, message: 'Обкладинку оновлено.' });
+  }
+  if (titleCoverEdit) return sendJson(res, 405, { message: 'Метод не підтримується.' });
   const titleEdit = pathname.match(/^\/api\/manage\/titles\/([a-z0-9-]{1,80})$/i);
   if (titleEdit && req.method === 'PATCH') {
     let payload; try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректна форма.' }); }
@@ -422,7 +454,7 @@ async function handleContentManagement(req,res,pathname) {
     if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте поля форми.', errors });
     const updated = { ...current, ...value };
     const overrides = fs.existsSync(titleOverridesFile) ? JSON.parse(fs.readFileSync(titleOverridesFile, 'utf8')) : {};
-    overrides[current.id] = Object.fromEntries(['title','ukTitle','type','year','genre','description','source','creditsLabel','credits'].map(key => [key, updated[key]]));
+    overrides[current.id] = Object.fromEntries(['title','ukTitle','type','year','genre','description','source','creditsLabel','credits','posterUrl'].map(key => [key, updated[key]]));
     saveJsonAtomically(titleOverridesFile, overrides);
     return sendJson(res, 200, { item: updated, message: 'Картку тайтлу оновлено.' });
   }
@@ -840,6 +872,15 @@ http.createServer(async (req, res) => {
     const stat=fs.statSync(file);const type=file.endsWith('.webm')?'video/webm':'video/mp4';const range=req.headers.range;
     if(range){const match=range.match(/^bytes=(\d*)-(\d*)$/);if(!match)return res.writeHead(416,{'Content-Range':`bytes */${stat.size}`}).end();let start=match[1]?Number(match[1]):Math.max(0,stat.size-Number(match[2]));let end=match[2]?Number(match[2]):stat.size-1;if(start>end||end>=stat.size)return res.writeHead(416,{'Content-Range':`bytes */${stat.size}`}).end();res.writeHead(206,{'Content-Type':type,'Content-Length':end-start+1,'Content-Range':`bytes ${start}-${end}/${stat.size}`,'Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return req.method==='HEAD'?res.end():fs.createReadStream(file,{start,end}).pipe(res);}
     res.writeHead(200,{'Content-Type':type,'Content-Length':stat.size,'Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return req.method==='HEAD'?res.end():fs.createReadStream(file).pipe(res);
+  }
+  const storedCover = url.pathname.match(/^\/api\/title-covers\/([a-f0-9-]{36}\.webp)$/i);
+  if (storedCover) {
+    if (!['GET','HEAD'].includes(req.method)) return sendJson(res,405,{message:'Метод не підтримується.'});
+    const file = path.join(dataDir,'title-covers',storedCover[1]);
+    if (!fs.existsSync(file)) return sendJson(res,404,{message:'Обкладинку не знайдено.'});
+    const stat = fs.statSync(file);
+    res.writeHead(200,{'Content-Type':'image/webp','Content-Length':stat.size,'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});
+    return req.method === 'HEAD' ? res.end() : fs.createReadStream(file).pipe(res);
   }
   if (url.pathname === '/api/notifications' || url.pathname === '/api/notifications/read-all' || url.pathname === '/api/notifications/subscriptions' || /^\/api\/notifications\/subscriptions\/[a-z0-9-]{1,80}$/i.test(url.pathname) || /^\/api\/notifications\/[a-f0-9-]{36}\/read$/i.test(url.pathname)) return await handleNotifications(req, res, url.pathname);
   if (url.pathname === '/api/watchlist' || /^\/api\/watchlist\/[a-z0-9-]{1,80}$/i.test(url.pathname)) return await handleWatchlist(req, res, url.pathname);

@@ -19,6 +19,7 @@
     posterLink.href = url;
     posterLink.setAttribute('aria-label', `Відкрити тайтл: ${item.ukTitle}`);
     posterArt.className = `watch-poster-art palette-${item.palette}`;
+    if (typeof item.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(item.posterUrl)) posterArt.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${item.posterUrl}")`;else posterArt.style.removeProperty('background-image');
     document.querySelector('#watch-poster-title').textContent = item.title;
     document.querySelector('#watch-type').textContent = typeNames[item.type] || 'ТАЙТЛ';
     document.querySelector('#watch-title').textContent = item.ukTitle;

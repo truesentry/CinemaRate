@@ -98,10 +98,29 @@ function formPayload(form){return Object.fromEntries(new FormData(form).entries(
 let managedTitles=[];
 const titlesHost=document.querySelector('#managed-titles');
 const titleTypeNames={movie:'Фільм',series:'Серіал',anime:'Аніме'};
+const coverFileInput=document.querySelector('#title-cover-file');
+const coverPreview=document.querySelector('#title-cover-preview');
+let coverPreviewObjectUrl=null;
+function setCoverPreview(url){
+  if(coverPreviewObjectUrl){URL.revokeObjectURL(coverPreviewObjectUrl);coverPreviewObjectUrl=null;}
+  if(url){coverPreview.src=url;coverPreview.hidden=false;}else{coverPreview.removeAttribute('src');coverPreview.hidden=true;}
+}
+function resetTitleForm(){
+  titleForm.reset();delete titleForm.dataset.editId;
+  document.querySelector('#title-form-heading').textContent='Додати тайтл';
+  titleForm.querySelector('button[type=submit]').textContent='Додати до каталогу';
+  document.querySelector('#cancel-title-edit').hidden=true;
+  document.querySelector('#remove-title-cover').hidden=true;
+  document.querySelector('#title-cover-feedback').textContent='';
+  setCoverPreview('');
+}
 function fillTitleForm(item){
   for(const key of ['title','ukTitle','type','year','genre','source','creditsLabel','description']) titleForm.elements[key].value=item[key]??'';
   titleForm.elements.credits.value=(item.credits||[]).join(', ');
   titleForm.dataset.editId=item.id;
+  coverFileInput.value='';setCoverPreview(item.posterUrl||'');
+  document.querySelector('#remove-title-cover').hidden=!item.posterUrl;
+  document.querySelector('#title-cover-feedback').textContent='';
   document.querySelector('#title-form-heading').textContent=`Редагувати: ${item.ukTitle}`;
   titleForm.querySelector('button[type=submit]').textContent='Зберегти зміни';
   document.querySelector('#cancel-title-edit').hidden=false;
@@ -127,14 +146,50 @@ function renderManagedTitles(){
 }
 async function loadManagedTitles(){const {titles}=await api('/api/manage/titles');managedTitles=titles;renderManagedTitles();}
 document.querySelector('#manage-title-search').addEventListener('input',renderManagedTitles);
-document.querySelector('#cancel-title-edit').addEventListener('click',()=>{titleForm.reset();delete titleForm.dataset.editId;document.querySelector('#title-form-heading').textContent='Додати тайтл';titleForm.querySelector('button[type=submit]').textContent='Додати до каталогу';document.querySelector('#cancel-title-edit').hidden=true;titleForm.querySelector('.manager-feedback').textContent='';});
+document.querySelector('#cancel-title-edit').addEventListener('click',()=>{resetTitleForm();document.querySelector('#title-form-feedback').textContent='';});
+coverFileInput.addEventListener('change',()=>{
+  const file=coverFileInput.files?.[0];
+  if(!file){const item=managedTitles.find(entry=>entry.id===titleForm.dataset.editId);setCoverPreview(item?.posterUrl||'');return;}
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024){
+    coverFileInput.value='';const item=managedTitles.find(entry=>entry.id===titleForm.dataset.editId);setCoverPreview(item?.posterUrl||'');
+    document.querySelector('#title-cover-feedback').textContent='Оберіть PNG, JPG або WebP до 8 МБ.';return;
+  }
+  if(coverPreviewObjectUrl)URL.revokeObjectURL(coverPreviewObjectUrl);
+  coverPreviewObjectUrl=URL.createObjectURL(file);coverPreview.src=coverPreviewObjectUrl;coverPreview.hidden=false;
+  document.querySelector('#title-cover-feedback').textContent=`Попередній перегляд · ${(file.size/1024/1024).toFixed(1)} МБ`;
+});
+document.querySelector('#remove-title-cover').addEventListener('click',async()=>{
+  const id=titleForm.dataset.editId;if(!id)return;
+  const button=document.querySelector('#remove-title-cover');button.disabled=true;
+  try{
+    await api(`/api/manage/titles/${encodeURIComponent(id)}/cover`,{method:'DELETE'});
+    const title=managedTitles.find(item=>item.id===id);if(title)delete title.posterUrl;
+    coverFileInput.value='';setCoverPreview('');button.hidden=true;
+    document.querySelector('#title-cover-feedback').textContent='Обкладинку прибрано.';
+    await loadManagedTitles();
+  }catch(error){document.querySelector('#title-cover-feedback').textContent=error.message;}
+  finally{button.disabled=false;}
+});
 titleForm.addEventListener('submit',async event=>{
-  event.preventDefault(); const feedback=titleForm.querySelector('.manager-feedback'); feedback.textContent='';
+  event.preventDefault(); const feedback=document.querySelector('#title-form-feedback'); feedback.textContent='';
   if(!titleForm.reportValidity())return;
-  const payload=formPayload(titleForm); payload.year=Number(payload.year);payload.credits=payload.credits.split(',').map(name=>name.trim()).filter(Boolean);
+  const coverFile=coverFileInput.files?.[0]||null;
+  if(coverFile&&(!['image/png','image/jpeg','image/webp'].includes(coverFile.type)||coverFile.size>8*1024*1024)){document.querySelector('#title-cover-feedback').textContent='Оберіть PNG, JPG або WebP до 8 МБ.';return;}
+  const payload=formPayload(titleForm);delete payload.coverFile;payload.year=Number(payload.year);payload.credits=payload.credits.split(',').map(name=>name.trim()).filter(Boolean);
   const id=titleForm.dataset.editId;const url=id?`/api/manage/titles/${encodeURIComponent(id)}`:'/api/manage/titles';
-  try{await api(url,{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});titleForm.reset();delete titleForm.dataset.editId;document.querySelector('#title-form-heading').textContent='Додати тайтл';titleForm.querySelector('button[type=submit]').textContent='Додати до каталогу';document.querySelector('#cancel-title-edit').hidden=true;feedback.textContent=id?'Картку тайтлу оновлено.':'Тайтл додано.';await Promise.all([loadManagedTitles(),loadManagedReleases()]);}
-  catch(error){feedback.textContent=error.message;}
+  let newlyCreated=false;
+  try{
+    const result=await api(url,{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const savedId=id||result.item.id;
+    if(coverFile){
+      titleForm.dataset.editId=savedId;
+      if(!id){newlyCreated=true;document.querySelector('#title-form-heading').textContent=`Редагувати: ${result.item.ukTitle}`;titleForm.querySelector('button[type=submit]').textContent='Зберегти зміни';document.querySelector('#cancel-title-edit').hidden=false;}
+      await api(`/api/manage/titles/${encodeURIComponent(savedId)}/cover`,{method:'PUT',headers:{'Content-Type':coverFile.type},body:coverFile});
+    }
+    resetTitleForm();feedback.textContent=id?'Картку тайтлу оновлено.':'Тайтл додано.';
+    await Promise.all([loadManagedTitles(),loadManagedReleases()]);
+  }
+  catch(error){feedback.textContent=newlyCreated?`Тайтл додано, але обкладинку не збережено: ${error.message} Повтори збереження, щоб спробувати ще раз.`:error.message;}
 });
 releaseForm.addEventListener('submit',async event=>{
   event.preventDefault(); const feedback=releaseForm.querySelector('.manager-feedback'); feedback.textContent='';

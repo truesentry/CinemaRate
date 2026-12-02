@@ -17,6 +17,7 @@
     const article = document.createElement('article'); article.className = 'movie-card'; article.dataset.id = item.id;
     const link = document.createElement('a'); link.href = `title.html?item=${encodeURIComponent(item.id)}`; link.setAttribute('aria-label', `Відкрити ${item.title}`);
     const art = document.createElement('div'); art.className = `poster catalog-art palette-${item.palette}`;
+    if (typeof item.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(item.posterUrl)) { art.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${item.posterUrl}")`;art.classList.add('has-cover-image'); }
     const orbit = document.createElement('span'); orbit.className = 'art-orbit'; orbit.setAttribute('aria-hidden', 'true');
     const title = document.createElement('strong'); title.textContent = item.title;
     const rating = document.createElement('span'); rating.className = 'card-score'; rating.textContent = '—';

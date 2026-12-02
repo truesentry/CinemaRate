@@ -2,8 +2,15 @@ const $ = selector => document.querySelector(selector);
 const item = CinemaCatalog.find(entry => entry.id === new URLSearchParams(location.search).get('item'));
 const labels = { movie: 'Фільм', series: 'Серіал', anime: 'Аніме' };
 function ukrainianCount(value, forms) { const mod100=value%100;const mod10=value%10;return forms[mod100>=11&&mod100<=14?2:mod10===1?0:mod10>=2&&mod10<=4?1:2]; }
+function useTitleCover(element, entry) {
+  if (typeof entry.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(entry.posterUrl)) {
+    element.style.backgroundImage = `linear-gradient(0deg, #09090cf2 0%, #09090c12 72%), url("${entry.posterUrl}")`;
+    element.classList.add('has-cover-image');
+  }
+}
 function cover(entry) {
   const art = document.createElement('div'); art.className = `poster catalog-art palette-${entry.palette}`;
+  useTitleCover(art, entry);
   const orbit = document.createElement('span'); orbit.className = 'art-orbit'; orbit.setAttribute('aria-hidden', 'true');
   const name = document.createElement('strong'); name.textContent = entry.title;
   art.append(orbit, name); return art;
@@ -111,6 +118,7 @@ else {
   $('#title-type').textContent = labels[item.type]; $('#title-name').textContent = item.ukTitle;
   $('#title-original').textContent = item.title; $('#cover-title').textContent = item.title;
   $('#title-cover').classList.add(`palette-${item.palette}`);
+  useTitleCover($('#title-cover'), item);
   $('#title-watchlist').dataset.watchlistTitle=item.id;
   $('#title-watchlist').dataset.watchlistName=item.ukTitle;
   [String(item.year), labels[item.type], item.genre].forEach(value => { const tag = document.createElement('span'); tag.textContent = value; $('#title-tags').append(tag); });

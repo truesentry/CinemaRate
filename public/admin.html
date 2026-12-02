@@ -31,7 +31,8 @@
           <label>Жанр<input name="genre" required minlength="2" maxlength="60" /></label><label>Джерело (HTTPS)<input name="source" type="url" maxlength="2048" placeholder="https://…" /></label>
           <label>Підпис учасників<input name="creditsLabel" maxlength="80" placeholder="У головних ролях / Актори озвучення" /></label><label>Актори / актори озвучення<input name="credits" maxlength="2000" placeholder="Ім’я, Ім’я, Ім’я" /></label>
           <label class="manager-wide">Опис<textarea name="description" required minlength="20" maxlength="1200" rows="3"></textarea></label>
-          <div class="manager-form-actions"><button class="primary-button" type="submit">Додати до каталогу</button><button id="cancel-title-edit" class="cancel-edit" type="button" hidden>Скасувати редагування</button></div><p class="manager-feedback" role="status"></p>
+          <div class="manager-cover-tools manager-wide"><label for="title-cover-file">Обкладинка тайтлу <span class="field-hint">PNG, JPG або WebP до 8 МБ · зображення буде підігнане під постер</span><input id="title-cover-file" name="coverFile" type="file" accept="image/png,image/jpeg,image/webp" /></label><img id="title-cover-preview" class="manager-cover-preview" alt="Попередній перегляд обкладинки тайтлу" hidden><button id="remove-title-cover" class="cancel-edit" type="button" hidden>Прибрати поточну обкладинку</button><span id="title-cover-feedback" class="manager-feedback" role="status" aria-live="polite"></span></div>
+          <div class="manager-form-actions"><button class="primary-button" type="submit">Додати до каталогу</button><button id="cancel-title-edit" class="cancel-edit" type="button" hidden>Скасувати редагування</button></div><p id="title-form-feedback" class="manager-feedback" role="status" aria-live="polite"></p>
         </form>
       </section>
       <section class="settings-panel manager-section"><p class="eyebrow">ПРЕМ’ЄРИ</p><h2>Додати подію календаря</h2>

@@ -42,6 +42,7 @@
       const button = document.createElement('button'); button.type = 'button'; button.className = 'hero-next-card';
       button.addEventListener('click', () => show(slideIndex));
       const art = document.createElement('span'); art.className = `hero-next-art palette-${item.palette}`;
+      if (typeof item.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(item.posterUrl)) art.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${item.posterUrl}")`;
       const artName = document.createElement('strong'); artName.textContent = item.title; art.append(artName);
       const copy = document.createElement('span'); copy.className = 'hero-next-copy';
       const name = document.createElement('strong'); name.textContent = item.ukTitle;
@@ -54,7 +55,8 @@
     index = (nextIndex + titles.length) % titles.length;
     const item = titles[index];
     const url = titleLink(item);
-    feature.style.setProperty('--hero-image', backdrops[item.id] || 'none');
+    const posterUrl=typeof item.posterUrl==='string'&&/^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(item.posterUrl)?item.posterUrl:null;
+    feature.style.setProperty('--hero-image', posterUrl ? `url("${posterUrl}")` : backdrops[item.id] || 'none');
     feature.classList.remove('is-changing');
     void feature.offsetWidth;
     if (!paused) feature.classList.add('is-changing');
@@ -69,6 +71,7 @@
     document.querySelector('#hero-poster').href = url;
     document.querySelector('#hero-poster').setAttribute('aria-label', `Відкрити сторінку «${item.ukTitle}»`);
     posterArt.className = `hero-poster-art palette-${item.palette}`;
+    if(posterUrl)posterArt.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${posterUrl}")`;else posterArt.style.removeProperty('background-image');
     document.querySelector('#hero-poster-title').textContent = item.title;
     watchButton.dataset.watchlistTitle = item.id;
     watchButton.dataset.watchlistName = item.ukTitle;
