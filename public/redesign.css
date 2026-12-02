@@ -727,3 +727,62 @@ main .manager-feedback { overflow-wrap:anywhere; line-height:1.5; }
   .auth-dialog select,
   .auth-dialog textarea { font-size:16px; }
 }
+
+/* Keep native controls inside their form cells and draw selects consistently. */
+:where(input, select, textarea) { box-sizing:border-box; max-width:100%; }
+main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+main select,
+main textarea,
+.auth-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+.auth-dialog select,
+.auth-dialog textarea { min-width:0; max-width:100%; }
+main select,
+main .review-field select,
+main .manager-form select,
+main .security-form select,
+main .discovery-selects select,
+main .release-market-label select,
+main .top-ranking-heading select,
+main .admin-role-form select,
+.auth-dialog select {
+  appearance:none;
+  -webkit-appearance:none;
+  padding-right:40px;
+  background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23c6c7c0'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m7%2010%205%205%205-5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 13px center;
+  background-size:16px;
+}
+.header .language-switch select {
+  box-sizing:border-box;
+  width:58px;
+  min-width:58px;
+  padding-right:22px;
+  appearance:none;
+  -webkit-appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23c6c7c0'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m7%2010%205%205%205-5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 7px center;
+  background-size:12px;
+}
+.header .header-search select {
+  appearance:none;
+  -webkit-appearance:none;
+  padding-right:27px;
+  background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%235f625e'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m7%2010%205%205%205-5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 7px center;
+  background-size:12px;
+}
+main form,
+main label,
+main .manager-section,
+main .discovery-controls,
+main .release-toolbar,
+main .trailer-editor { min-width:0; }
+@media(max-width:760px) {
+  .header .language-switch select { width:46px; min-width:46px; padding-right:18px; background-position:right 5px center; background-size:11px; }
+}
+@media(max-width:380px) {
+  .header .language-switch select { width:42px; min-width:42px; padding-left:4px; padding-right:16px; font-size:9px; }
+}
