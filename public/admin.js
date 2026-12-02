@@ -86,7 +86,7 @@ async function loadAdmin() {
       usersHost.replaceChildren(...users.map(entry => renderUser(entry, user.id)));
       statusLine.textContent = `Акаунтів у CinemaRate: ${users.length}.`;
     } else statusLine.textContent = 'Панель продюсера: каталог і календар релізів.';
-    await loadManagedReleases();
+    await Promise.all([loadManagedTitles(),loadManagedReleases()]);
   } catch (error) {
     statusLine.textContent = error.message || 'Не вдалося завантажити акаунти.';
   }
@@ -95,11 +95,45 @@ async function loadAdmin() {
 const titleForm=document.querySelector('#new-title-form');
 const releaseForm=document.querySelector('#new-release-form');
 function formPayload(form){return Object.fromEntries(new FormData(form).entries());}
+let managedTitles=[];
+const titlesHost=document.querySelector('#managed-titles');
+const titleTypeNames={movie:'Фільм',series:'Серіал',anime:'Аніме'};
+function fillTitleForm(item){
+  for(const key of ['title','ukTitle','type','year','genre','source','creditsLabel','description']) titleForm.elements[key].value=item[key]??'';
+  titleForm.elements.credits.value=(item.credits||[]).join(', ');
+  titleForm.dataset.editId=item.id;
+  document.querySelector('#title-form-heading').textContent=`Редагувати: ${item.ukTitle}`;
+  titleForm.querySelector('button[type=submit]').textContent='Зберегти зміни';
+  document.querySelector('#cancel-title-edit').hidden=false;
+  titleForm.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function renderManagedTitles(){
+  const query=document.querySelector('#manage-title-search').value.trim().toLocaleLowerCase('uk');
+  const filtered=managedTitles.filter(item=>`${item.ukTitle} ${item.title} ${item.type} ${item.year}`.toLocaleLowerCase('uk').includes(query));
+  document.querySelector('#managed-title-count').textContent=`${filtered.length} із ${managedTitles.length}`;
+  titlesHost.replaceChildren();
+  if(!filtered.length){const empty=document.createElement('p');empty.className='manager-empty';empty.textContent='За цим пошуком тайтлів не знайдено.';titlesHost.append(empty);return;}
+  for(const item of filtered){
+    const row=document.createElement('article');row.className='managed-title-row';
+    const identity=document.createElement('div');identity.className='managed-title-identity';
+    const name=document.createElement('strong');name.textContent=item.ukTitle;
+    const meta=document.createElement('span');meta.textContent=`${item.title} · ${titleTypeNames[item.type]} · ${item.year}`;
+    identity.append(name,meta);
+    const actions=document.createElement('div');actions.className='managed-title-actions';
+    const edit=document.createElement('button');edit.type='button';edit.className='cancel-edit';edit.textContent='Редагувати картку';edit.addEventListener('click',()=>fillTitleForm(item));
+    const open=document.createElement('a');open.className='cancel-edit';open.href=`title.html?item=${encodeURIComponent(item.id)}`;open.textContent='Трейлер та сторінка ↗';
+    actions.append(edit,open);row.append(identity,actions);titlesHost.append(row);
+  }
+}
+async function loadManagedTitles(){const {titles}=await api('/api/manage/titles');managedTitles=titles;renderManagedTitles();}
+document.querySelector('#manage-title-search').addEventListener('input',renderManagedTitles);
+document.querySelector('#cancel-title-edit').addEventListener('click',()=>{titleForm.reset();delete titleForm.dataset.editId;document.querySelector('#title-form-heading').textContent='Додати тайтл';titleForm.querySelector('button[type=submit]').textContent='Додати до каталогу';document.querySelector('#cancel-title-edit').hidden=true;titleForm.querySelector('.manager-feedback').textContent='';});
 titleForm.addEventListener('submit',async event=>{
   event.preventDefault(); const feedback=titleForm.querySelector('.manager-feedback'); feedback.textContent='';
   if(!titleForm.reportValidity())return;
-  const payload=formPayload(titleForm); payload.year=Number(payload.year);
-  try{await api('/api/manage/titles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});titleForm.reset();feedback.textContent='Тайтл додано.';await loadManagedReleases();}
+  const payload=formPayload(titleForm); payload.year=Number(payload.year);payload.credits=payload.credits.split(',').map(name=>name.trim()).filter(Boolean);
+  const id=titleForm.dataset.editId;const url=id?`/api/manage/titles/${encodeURIComponent(id)}`:'/api/manage/titles';
+  try{await api(url,{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});titleForm.reset();delete titleForm.dataset.editId;document.querySelector('#title-form-heading').textContent='Додати тайтл';titleForm.querySelector('button[type=submit]').textContent='Додати до каталогу';document.querySelector('#cancel-title-edit').hidden=true;feedback.textContent=id?'Картку тайтлу оновлено.':'Тайтл додано.';await Promise.all([loadManagedTitles(),loadManagedReleases()]);}
   catch(error){feedback.textContent=error.message;}
 });
 releaseForm.addEventListener('submit',async event=>{
@@ -116,7 +150,7 @@ async function loadManagedReleases(){
   const {releases,titles}=await api('/api/manage/releases'); const select=releaseForm.elements.titleId;
   const selected=select.value; select.replaceChildren(new Option('Оберіть тайтл',''),...titles.map(t=>new Option(`${t.ukTitle} · ${{movie:'фільм',series:'серіал',anime:'аніме'}[t.type]}`,t.id)));if(selected)select.value=selected;
   const host=document.querySelector('#managed-releases');host.replaceChildren();
-  for(const entry of releases){const row=document.createElement('article');row.className='managed-release-row';const title=document.createElement('strong');title.textContent=titles.find(t=>t.id===entry.titleId)?.ukTitle||'Тайтл';const date=document.createElement('span');date.textContent=entry.date||`${entry.month} · день не визначено`;const edit=document.createElement('button');edit.type='button';edit.className='cancel-edit';edit.textContent='Змінити дату';edit.addEventListener('click',()=>{releaseForm.dataset.editId=entry.id;releaseForm.elements.titleId.value=entry.titleId;releaseForm.elements.eventLabel.value=entry.eventLabel;releaseForm.elements.date.value=entry.date||'';releaseForm.elements.month.value=entry.month||'';releaseForm.elements.market.value=entry.market;releaseForm.elements.platform.value=entry.platform;releaseForm.elements.sourceUrl.value=entry.sourceUrl;releaseForm.querySelector('button[type=submit]').textContent='Зберегти подію';releaseForm.scrollIntoView({behavior:'smooth',block:'center'});});const remove=document.createElement('button');remove.type='button';remove.className='cancel-edit';remove.textContent='Видалити';remove.addEventListener('click',async()=>{if(!confirm('Видалити цю подію з календаря?'))return;try{await api(`/api/manage/releases/${encodeURIComponent(entry.id)}`,{method:'DELETE'});await loadManagedReleases();}catch(error){statusLine.textContent=error.message;}});row.append(title,date,edit,remove);host.append(row);}
+  for(const entry of releases){const row=document.createElement('article');row.className='managed-release-row';const title=document.createElement('strong');title.textContent=titles.find(t=>t.id===entry.titleId)?.ukTitle||'Тайтл';const date=document.createElement('span');date.textContent=entry.date||`${entry.month} · день не визначено`;const edit=document.createElement('button');edit.type='button';edit.className='cancel-edit';edit.textContent='Редагувати подію';edit.addEventListener('click',()=>{releaseForm.dataset.editId=entry.id;releaseForm.elements.titleId.value=entry.titleId;releaseForm.elements.eventLabel.value=entry.eventLabel;releaseForm.elements.date.value=entry.date||'';releaseForm.elements.month.value=entry.month||'';releaseForm.elements.market.value=entry.market;releaseForm.elements.platform.value=entry.platform;releaseForm.elements.sourceUrl.value=entry.sourceUrl;releaseForm.querySelector('button[type=submit]').textContent='Зберегти подію';releaseForm.scrollIntoView({behavior:'smooth',block:'center'});});const remove=document.createElement('button');remove.type='button';remove.className='cancel-edit';remove.textContent='Видалити';remove.addEventListener('click',async()=>{if(!confirm('Видалити цю подію з календаря?'))return;try{await api(`/api/manage/releases/${encodeURIComponent(entry.id)}`,{method:'DELETE'});await loadManagedReleases();}catch(error){statusLine.textContent=error.message;}});row.append(title,date,edit,remove);host.append(row);}
 }
 
 loadAdmin();

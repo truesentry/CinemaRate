@@ -15,6 +15,8 @@ const reviewsFile = path.join(dataDir, 'reviews.json');
 const catalogOverridesFile = path.join(dataDir, 'catalog-overrides.json');
 const customTitlesFile = path.join(dataDir, 'custom-titles.json');
 const releaseOverridesFile = path.join(dataDir, 'release-overrides.json');
+const titleOverridesFile = path.join(dataDir, 'title-overrides.json');
+const releaseRemindersFile = path.join(dataDir, 'release-reminders.json');
 const videosDir = path.join(dataDir, 'trailers');
 const MAX_TRAILER_BYTES = 100 * 1024 * 1024;
 const notificationsFile = path.join(dataDir, 'notifications.json');
@@ -30,6 +32,40 @@ function getNotifications() {
   if (!fs.existsSync(notificationsFile)) return [];
   const value = JSON.parse(fs.readFileSync(notificationsFile, 'utf8'));
   return Array.isArray(value) ? value : [];
+}
+
+function getReleaseReminders() {
+  ensureDataStore();
+  if (!fs.existsSync(releaseRemindersFile)) return [];
+  const value = JSON.parse(fs.readFileSync(releaseRemindersFile, 'utf8'));
+  return Array.isArray(value) ? value : [];
+}
+
+function kyivToday() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const part = type => parts.find(entry => entry.type === type).value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+function deliverDueReleaseReminders() {
+  const reminders = getReleaseReminders();
+  const notifications = getNotifications();
+  const existing = new Set(notifications.map(entry => entry.eventKey));
+  const titles = new Map(getPublicCatalog().map(item => [item.id, item]));
+  const releases = getPublicReleases();
+  const today = kyivToday();
+  let changed = false;
+  for (const reminder of reminders) {
+    const event = releases.find(item => item.id === reminder.eventId);
+    const title = event && titles.get(event.titleId);
+    if (!event?.date || event.date > today || !title) continue;
+    const eventKey = `release:${event.id}:${reminder.userId}`;
+    if (existing.has(eventKey)) continue;
+    notifications.push({ id: crypto.randomUUID(), userId: reminder.userId, eventKey, titleId: title.id,
+      message: `Сьогодні виходить «${title.ukTitle}» — ${event.eventLabel.toLocaleLowerCase('uk')}.`, createdAt: new Date().toISOString(), readAt: null });
+    existing.add(eventKey); changed = true;
+  }
+  if (changed) saveJsonAtomically(notificationsFile, notifications);
 }
 
 function notifyTrailerReviewers(item, eventKey, actorId) {
@@ -49,9 +85,27 @@ function notifyTrailerReviewers(item, eventKey, actorId) {
 async function handleNotifications(req, res, pathname) {
   const account = currentUser(req);
   if (!account) return sendJson(res, 401, { message: 'Увійдіть, щоб переглянути сповіщення.' });
+  if (req.method === 'GET' && pathname === '/api/notifications/subscriptions') {
+    const ids = getReleaseReminders().filter(entry => entry.userId === account.id).map(entry => entry.eventId);
+    return sendJson(res, 200, { eventIds: ids });
+  }
+  const subscription = pathname.match(/^\/api\/notifications\/subscriptions\/([a-z0-9-]{1,80})$/i);
+  if (subscription && ['PUT', 'DELETE'].includes(req.method)) {
+    const eventId = subscription[1];
+    if (!getPublicReleases().some(event => event.id === eventId && event.date)) return sendJson(res, 404, { message: 'Реліз із точною датою не знайдено.' });
+    const reminders = getReleaseReminders();
+    const exists = reminders.some(entry => entry.userId === account.id && entry.eventId === eventId);
+    const updated = req.method === 'PUT'
+      ? (exists ? reminders : [...reminders, { userId: account.id, eventId, createdAt: new Date().toISOString() }])
+      : reminders.filter(entry => entry.userId !== account.id || entry.eventId !== eventId);
+    if (updated.length !== reminders.length) saveJsonAtomically(releaseRemindersFile, updated);
+    return sendJson(res, 200, { subscribed: req.method === 'PUT' });
+  }
   const notifications = getNotifications();
   if (req.method === 'GET' && pathname === '/api/notifications') {
-    const mine = notifications.filter(entry => entry.userId === account.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    deliverDueReleaseReminders();
+    const refreshed = getNotifications();
+    const mine = refreshed.filter(entry => entry.userId === account.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return sendJson(res, 200, { notifications: mine, unreadCount: mine.filter(entry => !entry.readAt).length });
   }
   if (req.method === 'POST' && pathname === '/api/notifications/read-all') {
@@ -198,7 +252,10 @@ function getCatalogOverrides() {
 function getPublicCatalog() {
   const overrides = getCatalogOverrides();
   const additions = fs.existsSync(customTitlesFile) ? JSON.parse(fs.readFileSync(customTitlesFile,'utf8')) : [];
-  return [...catalog, ...(Array.isArray(additions) ? additions : [])].map(item => Object.hasOwn(overrides, item.id) ? { ...item, trailerUrl: overrides[item.id] } : item);
+  const titleOverrides = fs.existsSync(titleOverridesFile) ? JSON.parse(fs.readFileSync(titleOverridesFile, 'utf8')) : {};
+  return [...catalog, ...(Array.isArray(additions) ? additions : [])]
+    .map(item => ({ ...item, ...(titleOverrides[item.id] || {}) }))
+    .map(item => Object.hasOwn(overrides, item.id) ? { ...item, trailerUrl: overrides[item.id] } : item);
 }
 
 function getPublicReleases() {
@@ -206,7 +263,8 @@ function getPublicReleases() {
   const additions = Array.isArray(overrides.additions) ? overrides.additions : [];
   const changes = overrides.changes && typeof overrides.changes === 'object' ? overrides.changes : {};
   const removed = new Set(Array.isArray(overrides.removed) ? overrides.removed : []);
-  return [...seededReleases.filter(event => !removed.has(event.id)).map(event => ({...event,...(changes[event.id] || {})})), ...additions];
+  const titleTypes = new Map(getPublicCatalog().map(item => [item.id, item.type]));
+  return [...seededReleases.filter(event => !removed.has(event.id)).map(event => ({...event,...(changes[event.id] || {}), type:titleTypes.get((changes[event.id] || event).titleId) || event.type})), ...additions.map(event => ({...event,type:titleTypes.get(event.titleId)||event.type}))];
 }
 
 function isRealReleaseDate(value) {
@@ -227,7 +285,10 @@ function validateManagedTitle(input) {
     type: input.type,
     year: Number(input.year),
     genre: typeof input.genre === 'string' ? input.genre.trim() : '',
-    description: typeof input.description === 'string' ? input.description.trim() : ''
+    description: typeof input.description === 'string' ? input.description.trim() : '',
+    source: typeof input.source === 'string' ? input.source.trim() : '',
+    creditsLabel: typeof input.creditsLabel === 'string' ? input.creditsLabel.trim() : '',
+    credits: Array.isArray(input.credits) ? input.credits.map(name => typeof name === 'string' ? name.trim() : '') : []
   };
   const errors = {};
   if (value.title.length < 2 || value.title.length > 120) errors.title = 'Оригінальна назва: 2–120 символів.';
@@ -236,21 +297,38 @@ function validateManagedTitle(input) {
   if (!Number.isInteger(value.year) || value.year < 1888 || value.year > new Date().getFullYear()+10) errors.year = 'Перевірте рік.';
   if (value.genre.length < 2 || value.genre.length > 60) errors.genre = 'Жанр: 2–60 символів.';
   if (value.description.length < 20 || value.description.length > 1200) errors.description = 'Опис: 20–1200 символів.';
+  if (value.source.length > 2048 || (value.source && !/^https:\/\//i.test(value.source))) errors.source = 'Джерело має бути посиланням HTTPS.';
+  if (value.creditsLabel.length > 80) errors.creditsLabel = 'Підпис учасників: до 80 символів.';
+  if (value.credits.length > 30 || value.credits.some(name => name.length < 1 || name.length > 100)) errors.credits = 'Додайте до 30 імен, кожне до 100 символів.';
   return {value,errors};
 }
 
 async function handleContentManagement(req,res,pathname) {
   const account = requireRole(req,res,['admin','producer'],'Керувати каталогом можуть лише адміністратори та продюсери.');
   if (!account) return;
+  if (pathname === '/api/manage/titles' && req.method === 'GET') return sendJson(res, 200, { titles: getPublicCatalog() });
   if (pathname === '/api/manage/titles' && req.method === 'POST') {
     let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
     const {value,errors}=validateManagedTitle(payload);
     if (Object.keys(errors).length) return sendJson(res,400,{message:'Перевірте поля форми.',errors});
     const id=crypto.randomUUID().replace(/-/g,'');
-    const item={id,title:value.title,ukTitle:value.ukTitle,year:value.year,type:value.type,genre:value.genre,description:value.description,source:'',trailerUrl:null,palette:getPublicCatalog().length%6,credits:[]};
+    const item={id,title:value.title,ukTitle:value.ukTitle,year:value.year,type:value.type,genre:value.genre,description:value.description,source:value.source,creditsLabel:value.creditsLabel || (value.type==='anime'?'Актори озвучення':'У головних ролях'),credits:value.credits,trailerUrl:null,palette:getPublicCatalog().length%6};
     const additions=fs.existsSync(customTitlesFile)?JSON.parse(fs.readFileSync(customTitlesFile,'utf8')):[];
     additions.push(item); saveJsonAtomically(customTitlesFile,additions);
     return sendJson(res,201,{item,message:'Тайтл додано до каталогу.'});
+  }
+  const titleEdit = pathname.match(/^\/api\/manage\/titles\/([a-z0-9-]{1,80})$/i);
+  if (titleEdit && req.method === 'PATCH') {
+    let payload; try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректна форма.' }); }
+    const current = getPublicCatalog().find(item => item.id === titleEdit[1]);
+    if (!current) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
+    const { value, errors } = validateManagedTitle(payload);
+    if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте поля форми.', errors });
+    const updated = { ...current, ...value };
+    const overrides = fs.existsSync(titleOverridesFile) ? JSON.parse(fs.readFileSync(titleOverridesFile, 'utf8')) : {};
+    overrides[current.id] = Object.fromEntries(['title','ukTitle','type','year','genre','description','source','creditsLabel','credits'].map(key => [key, updated[key]]));
+    saveJsonAtomically(titleOverridesFile, overrides);
+    return sendJson(res, 200, { item: updated, message: 'Картку тайтлу оновлено.' });
   }
   if (pathname === '/api/manage/releases' && req.method === 'GET') return sendJson(res,200,{releases:getPublicReleases(),titles:getPublicCatalog().map(({id,ukTitle,type})=>({id,ukTitle,type}))});
   if (pathname === '/api/manage/releases' && req.method === 'POST') {
@@ -269,10 +347,11 @@ async function handleContentManagement(req,res,pathname) {
   if (edit && req.method==='PATCH') {
     let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
     const title=getPublicCatalog().find(item=>item.id===payload.titleId); const hasDate=typeof payload.date==='string'&&payload.date.length>0,hasMonth=typeof payload.month==='string'&&payload.month.length>0;const exact=hasDate&&isRealReleaseDate(payload.date);const monthOnly=hasMonth&&/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.month);
-    if(!title||hasDate===hasMonth||(hasDate&&!exact)||(hasMonth&&!monthOnly)) return sendJson(res,400,{message:'Оберіть тайтл і вкажіть одну справжню дату або місяць.'});
+    let sourceValid=false;try{const u=new URL(payload.sourceUrl);sourceValid=['http:','https:'].includes(u.protocol);}catch{}
+    if(!title||hasDate===hasMonth||(hasDate&&!exact)||(hasMonth&&!monthOnly)||!['UA','WORLDWIDE','JP','UNSPECIFIED'].includes(payload.market)||typeof payload.eventLabel!=='string'||payload.eventLabel.trim().length<3||payload.eventLabel.length>80||typeof payload.platform!=='string'||payload.platform.trim().length>100||!sourceValid) return sendJson(res,400,{message:'Перевірте тайтл, дату, регіон, назву події, платформу та HTTPS/HTTP джерело.'});
     const db=fs.existsSync(releaseOverridesFile)?JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')):{additions:[],changes:{},removed:[]};
     const original=getPublicReleases().find(item=>item.id===edit[1]); if(!original) return sendJson(res,404,{message:'Подію не знайдено.'});
-    const updated={...original,titleId:title.id,type:title.type,...(exact?{date:payload.date,month:undefined}:{date:undefined,month:payload.month})};
+    const updated={...original,titleId:title.id,type:title.type,eventLabel:payload.eventLabel.trim(),market:payload.market,platform:payload.platform.trim(),sourceUrl:payload.sourceUrl.trim(),... (exact?{date:payload.date,month:undefined}:{date:undefined,month:payload.month})};
     if(db.additions.some(item=>item.id===edit[1])) db.additions=db.additions.map(item=>item.id===edit[1]?updated:item); else db.changes[edit[1]]=updated;
     saveJsonAtomically(releaseOverridesFile,db); return sendJson(res,200,{event:updated,message:'Подію оновлено.'});
   }
@@ -666,7 +745,7 @@ http.createServer(async (req, res) => {
     if(range){const match=range.match(/^bytes=(\d*)-(\d*)$/);if(!match)return res.writeHead(416,{'Content-Range':`bytes */${stat.size}`}).end();let start=match[1]?Number(match[1]):Math.max(0,stat.size-Number(match[2]));let end=match[2]?Number(match[2]):stat.size-1;if(start>end||end>=stat.size)return res.writeHead(416,{'Content-Range':`bytes */${stat.size}`}).end();res.writeHead(206,{'Content-Type':type,'Content-Length':end-start+1,'Content-Range':`bytes ${start}-${end}/${stat.size}`,'Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return req.method==='HEAD'?res.end():fs.createReadStream(file,{start,end}).pipe(res);}
     res.writeHead(200,{'Content-Type':type,'Content-Length':stat.size,'Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return req.method==='HEAD'?res.end():fs.createReadStream(file).pipe(res);
   }
-  if (url.pathname === '/api/notifications' || url.pathname === '/api/notifications/read-all' || /^\/api\/notifications\/[a-f0-9-]{36}\/read$/i.test(url.pathname)) return await handleNotifications(req, res, url.pathname);
+  if (url.pathname === '/api/notifications' || url.pathname === '/api/notifications/read-all' || url.pathname === '/api/notifications/subscriptions' || /^\/api\/notifications\/subscriptions\/[a-z0-9-]{1,80}$/i.test(url.pathname) || /^\/api\/notifications\/[a-f0-9-]{36}\/read$/i.test(url.pathname)) return await handleNotifications(req, res, url.pathname);
   if (url.pathname === '/api/admin/users' || /^\/api\/admin\/users\/[a-f0-9-]{36}\/role$/i.test(url.pathname)) return await handleAdmin(req, res, url.pathname);
   const avatarRoute = url.pathname.match(/^\/api\/avatars\/([a-f0-9-]{36})\/([a-f0-9-]{36}\.webp)$/i);
   if (avatarRoute) {

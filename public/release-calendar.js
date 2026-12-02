@@ -7,6 +7,41 @@
   const allowedTypes = new Set(['movie', 'series', 'anime']);
   const allowedMarkets = new Set(['UA', 'WORLDWIDE', 'JP', 'UNSPECIFIED']);
   const knownIds = new Set();
+  let reminderIds = new Set();
+  let reminderLoad;
+  function getReminderState() {
+    if (!reminderLoad) reminderLoad = fetch('/api/auth/me').then(response => response.json()).then(({ user }) => {
+      if (!user) return false;
+      return fetch('/api/notifications/subscriptions').then(response => response.ok ? response.json() : { eventIds: [] }).then(data => { reminderIds = new Set(data.eventIds || []); return true; });
+    }).catch(() => false);
+    return reminderLoad;
+  }
+  function reminderButton(event) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'release-reminder-button';
+    button.textContent = 'Нагадати про реліз';
+    button.setAttribute('aria-pressed', 'false');
+    getReminderState().then(signedIn => {
+      if (signedIn && reminderIds.has(event.id)) { button.textContent = 'Не нагадувати'; button.setAttribute('aria-pressed', 'true'); }
+    });
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const signedIn = await getReminderState();
+        if (!signedIn) { location.href = '/?auth=login&next=calendar'; return; }
+        const subscribed = reminderIds.has(event.id);
+        const response = await fetch(`/api/notifications/subscriptions/${encodeURIComponent(event.id)}`, { method: subscribed ? 'DELETE' : 'PUT' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || 'Не вдалося змінити нагадування.');
+        if (result.subscribed) reminderIds.add(event.id); else reminderIds.delete(event.id);
+        button.textContent = result.subscribed ? 'Не нагадувати' : 'Нагадати про реліз';
+        button.setAttribute('aria-pressed', String(result.subscribed));
+      } catch (error) { button.title = error.message; button.textContent = 'Спробувати ще раз'; }
+      finally { button.disabled = false; }
+    });
+    return button;
+  }
   const validDate = value => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
     const [year, month, day] = value.split('-').map(Number);
@@ -90,6 +125,7 @@
     source.textContent = 'Джерело ↗';
     details.append(source);
     article.append(top, link, platform, details);
+    if (!monthOnly && event.date) article.append(reminderButton(event));
     return article;
   }
 

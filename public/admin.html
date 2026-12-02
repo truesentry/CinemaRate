@@ -15,17 +15,23 @@
   </header>
   <main class="admin-main">
     <p class="eyebrow">ПАНЕЛЬ КЕРУВАННЯ</p>
-    <h1>Ролі CinemaRate</h1>
-    <p class="admin-intro">Додавай тайтли й події прем’єр. Адміністратор також може керувати ролями, продюсер — каталогом.</p>
-    <p id="admin-status" role="status" aria-live="polite">Завантажуємо список акаунтів…</p>
+    <h1>Керування CinemaRate</h1>
+    <p class="admin-intro">Знаходь будь-який тайтл у каталозі, редагуй його картку та керуй датами релізів. Адміністратор також може керувати ролями.</p>
+    <p id="admin-status" role="status" aria-live="polite">Завантажуємо панель керування…</p>
     <section id="admin-denied" class="settings-panel" hidden role="alert"><h2>Недостатньо прав</h2><p>Керувати ролями може лише адміністратор.</p><a class="back-link" href="profile.html">Повернутися до профілю →</a></section>
     <section id="content-manager" hidden>
-      <section class="settings-panel manager-section"><p class="eyebrow">КАТАЛОГ</p><h2>Додати тайтл</h2>
+      <section class="settings-panel manager-section"><div class="manager-library-heading"><div><p class="eyebrow">ПОВНИЙ КАТАЛОГ</p><h2>Тайтли</h2></div><span id="managed-title-count" class="manager-count"></span></div>
+        <label class="manager-search-label" for="manage-title-search">Пошук за назвою</label><input id="manage-title-search" class="manager-search" type="search" placeholder="Знайти фільм, серіал або аніме…" />
+        <div id="managed-titles" class="managed-titles" aria-live="polite"></div>
+      </section>
+      <section class="settings-panel manager-section"><p class="eyebrow">КАТАЛОГ</p><h2 id="title-form-heading">Додати тайтл</h2>
         <form id="new-title-form" class="manager-form" novalidate>
           <label>Оригінальна назва<input name="title" required minlength="2" maxlength="120" /></label><label>Українська назва<input name="ukTitle" required minlength="2" maxlength="120" /></label>
           <label>Тип<select name="type" required><option value="">Оберіть тип</option><option value="movie">Фільм</option><option value="series">Серіал</option><option value="anime">Аніме</option></select></label><label>Рік<input name="year" type="number" min="1888" max="2036" required /></label>
-          <label>Жанр<input name="genre" required minlength="2" maxlength="60" /></label><label class="manager-wide">Опис<textarea name="description" required minlength="20" maxlength="1200" rows="3"></textarea></label>
-          <button class="primary-button" type="submit">Додати до каталогу</button><p class="manager-feedback" role="status"></p>
+          <label>Жанр<input name="genre" required minlength="2" maxlength="60" /></label><label>Джерело (HTTPS)<input name="source" type="url" maxlength="2048" placeholder="https://…" /></label>
+          <label>Підпис учасників<input name="creditsLabel" maxlength="80" placeholder="У головних ролях / Актори озвучення" /></label><label>Актори / актори озвучення<input name="credits" maxlength="2000" placeholder="Ім’я, Ім’я, Ім’я" /></label>
+          <label class="manager-wide">Опис<textarea name="description" required minlength="20" maxlength="1200" rows="3"></textarea></label>
+          <div class="manager-form-actions"><button class="primary-button" type="submit">Додати до каталогу</button><button id="cancel-title-edit" class="cancel-edit" type="button" hidden>Скасувати редагування</button></div><p class="manager-feedback" role="status"></p>
         </form>
       </section>
       <section class="settings-panel manager-section"><p class="eyebrow">ПРЕМ’ЄРИ</p><h2>Додати подію календаря</h2>
