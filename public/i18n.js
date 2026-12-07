@@ -296,6 +296,14 @@
   const originalAttributes=new WeakMap();
   const renderedAttributes=new WeakMap();
   const englishToUkrainian={};
+  const hasCyrillic=value=>/[А-Яа-яІіЇїЄєҐґ]/.test(value);
+  const hasLatin=value=>/[A-Za-z]/.test(value);
+  for(const [key,value] of Object.entries(words)){
+    if(!hasCyrillic(key)&&hasLatin(key)&&key!==value&&hasCyrillic(value)){
+      englishToUkrainian[key]=value;
+      delete words[key];
+    }
+  }
   const englishCounts=Object.values(words).reduce((counts,value)=>{counts[value]=(counts[value]||0)+1;return counts;},{});
   for(const [uk,en] of Object.entries(words))if(uk!==en&&englishCounts[en]===1)englishToUkrainian[en]=uk;
   Object.assign(englishToUkrainian,{
@@ -321,13 +329,13 @@
   const hasOwn=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
   function sourceLanguage(value,fallback=pageLanguage){
     const text=String(value||'').trim();
+    if(hasCyrillic(text))return 'uk';
+    if(hasLatin(text))return 'en';
     const hasUkrainian=hasOwn(words,text);
     const hasEnglish=hasOwn(englishToUkrainian,text);
     if(hasUkrainian&&!hasEnglish)return 'uk';
     if(hasEnglish&&!hasUkrainian)return 'en';
     if(hasUkrainian&&hasEnglish)return fallback;
-    if(/[А-Яа-яІіЇїЄєҐґ]/.test(text))return 'uk';
-    if(/[A-Za-z]/.test(text))return 'en';
     return fallback;
   }
   function translateFromSource(value,source){
