@@ -69,17 +69,25 @@
   const oldAccount=header.querySelector('#header-account');
   if(header.querySelector('.user-menu'))header.querySelector('.user-menu').hidden=true;
   if(header.querySelector('.logout-button'))header.querySelector('.logout-button').hidden=true;
-  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{
-    if(!user){menu.hidden=true;return;}
+  function updateAccountMenu(user){
+    if(!user){
+      setOpen(false);menu.hidden=true;
+      if(loginButton)loginButton.hidden=false;
+      if(oldAccount){oldAccount.hidden=false;oldAccount.href='/?auth=login';oldAccount.textContent=t('signIn','Увійти');}
+      return;
+    }
     menu.hidden=false;
     if(loginButton)loginButton.hidden=true;
     if(oldAccount)oldAccount.hidden=true;
     const nickname=user.nickname||user.name||user.email;
     name.textContent=nickname;
     avatar.textContent=nickname.slice(0,1).toLocaleUpperCase();
+    avatar.replaceChildren();
     if(user.avatarUrl){const image=document.createElement('img');image.src=user.avatarUrl;image.alt='';image.addEventListener('error',()=>{avatar.textContent=nickname.slice(0,1).toLocaleUpperCase();});avatar.replaceChildren(image);}
     adminLink.hidden=!['admin','producer'].includes(user.role);
     window.CinemaI18n?.translateTree(menu);
-  }).catch(()=>{menu.hidden=true;});
+  }
+  window.addEventListener('cinemarate:user',event=>updateAccountMenu(event.detail?.user||null));
+  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>updateAccountMenu(user)).catch(()=>{menu.hidden=true;});
   window.addEventListener('storage',event=>{if(event.key==='cinemarate-language')window.CinemaI18n?.apply();});
 })();

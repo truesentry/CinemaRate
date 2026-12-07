@@ -484,7 +484,8 @@ button:not(.rating-choice),a.primary-button,.secondary-button,.cancel-edit { tra
 .profile-edit-heading h2 { margin:0; font:500 clamp(34px,5vw,54px)/1.05 var(--sans); letter-spacing:-1.7px; }
 .avatar-settings-panel { margin-bottom:16px; padding:24px; }
 .avatar-settings-row { display:grid; grid-template-columns:140px minmax(0,1fr); align-items:center; gap:22px; }
-.profile-avatar-edit { width:140px; height:140px; font-size:58px; }
+.avatar-settings-panel .profile-avatar-edit { width:140px; height:140px; flex-basis:140px; font-size:58px; }
+.avatar-settings-copy { min-width:0; overflow-wrap:anywhere; }
 .avatar-settings-copy h3 { margin:0 0 6px; font-size:17px; }
 .avatar-settings-copy .field-hint { margin:0 0 12px; }
 .avatar-settings-copy .avatar-picker { position:relative; display:inline-flex; align-items:center; width:max-content; max-width:100%; min-height:40px; margin:0; padding:9px 15px; border:1px solid #ffffff25; border-radius:24px; color:var(--accent); font-weight:700; }
@@ -532,7 +533,7 @@ button:not(.rating-choice),a.primary-button,.secondary-button,.cancel-edit { tra
   .dashboard-page .profile-stats a { min-height:90px; padding:12px; }
   .dashboard-page .profile-stats strong { font-size:22px; }
   .avatar-settings-row { grid-template-columns:94px minmax(0,1fr); gap:14px; }
-  .profile-avatar-edit { width:94px; height:94px; font-size:40px; }
+  .avatar-settings-panel .profile-avatar-edit { width:94px; height:94px; flex-basis:94px; font-size:40px; }
   .profile-field-summary > div { grid-template-columns:1fr; gap:4px; }
   .profile-edit-heading { padding:23px 19px; }
   .profile-back-button { margin-bottom:21px; }

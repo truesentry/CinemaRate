@@ -59,6 +59,7 @@ function render() {
   $('#profile-bio').textContent = user.bio || 'Розкажіть про улюблені жанри та фільми у своєму профілі.';
   renderJoinedDate();
   window.applyPreferences(user.settings);
+  window.dispatchEvent(new CustomEvent('cinemarate:user', { detail: { user } }));
 }
 function busy(form, value) {
   saving = value;

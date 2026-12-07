@@ -47,9 +47,17 @@
   readAll.addEventListener('click',async()=>{readAll.disabled=true;try{await fetch('/api/notifications/read-all',{method:'POST'});await loadNotifications();}finally{readAll.disabled=false;}});
   document.addEventListener('pointerdown',event=>{if(!panel.contains(event.target)&&!button.contains(event.target)){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
-  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{signedIn=Boolean(user);button.hidden=!signedIn;if(signedIn){watchlistLink.href='watchlist.html';footer?.querySelector('a[href*="next=watchlist"]')?.setAttribute('href','watchlist.html');loadNotifications();}}).catch(()=>{});
+  const accountLink=document.querySelector('#header-account');
+  function updateHeaderAccount(user){
+    signedIn=Boolean(user);button.hidden=!signedIn;
+    watchlistLink.href=signedIn?'watchlist.html':'/?auth=login&next=watchlist';
+    footer?.querySelector('a[href="watchlist.html"],a[href*="next=watchlist"]')?.setAttribute('href',signedIn?'watchlist.html':'/?auth=login&next=watchlist');
+    if(accountLink){accountLink.href=signedIn?'profile.html':'/?auth=login';accountLink.textContent=signedIn?(user.nickname||user.name):'Увійти';}
+    if(signedIn)loadNotifications();
+    else{panel.hidden=true;button.setAttribute('aria-expanded','false');}
+  }
+  window.addEventListener('cinemarate:user',event=>updateHeaderAccount(event.detail?.user||null));
+  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>updateHeaderAccount(user)).catch(()=>{});
   document.addEventListener('cinemarate:language',()=>{if(signedIn)loadNotifications();});
   window.setInterval(()=>{if(signedIn)loadNotifications(true);},45000);
-  const accountLink=document.querySelector('#header-account');
-  if(accountLink)fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>{if(user){accountLink.href='profile.html';accountLink.textContent=user.nickname||user.name;}}).catch(()=>{});
 })();

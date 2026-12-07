@@ -115,6 +115,7 @@ function showUser(user, authChecked = false) {
     }
     document.querySelector('.user-name').textContent = nickname;
   }
+  window.dispatchEvent(new CustomEvent('cinemarate:user', { detail: { user: user || null } }));
 }
 
 function showGuestToast() {
