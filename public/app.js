@@ -266,11 +266,18 @@ showUser(null);
 
 userMenu.addEventListener('click', () => { window.location.href = 'profile.html'; });
 
-if (window.location.protocol !== 'file:') {
-  fetch('/api/auth/me').then(response => response.json()).then(result => {
+async function syncSignedInUser() {
+  try {
+    const response = await fetch('/api/auth/me', { cache: 'no-store' });
+    if (!response.ok) throw new Error('auth');
+    const result = await response.json();
     showUser(result.user, true);
     if (result.user && nextPage) window.location.replace(destination.href);
     else if (!result.user && ['login', 'register'].includes(authQuery.get('auth'))) openAuth(authQuery.get('auth'));
-  }).catch(() => { showUser(null, true); if (['login', 'register'].includes(authQuery.get('auth'))) openAuth(authQuery.get('auth')); });
+  } catch {
+    showUser(null, true);
+    if (['login', 'register'].includes(authQuery.get('auth'))) openAuth(authQuery.get('auth'));
+  }
 }
-window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
+if (window.location.protocol !== 'file:') syncSignedInUser();
+window.addEventListener('pageshow', event => { if (event.persisted && window.location.protocol !== 'file:') syncSignedInUser(); });

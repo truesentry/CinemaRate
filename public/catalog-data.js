@@ -29,6 +29,36 @@
     charisma: 'Аніме про сімох харизматичних мешканців спільного будинку та їхнє яскраве повсякдення.',
     'now-that-we-draw': 'Романтична комедія про двох старшокласників, які мріють створювати манґу та домовляються про фальшиві стосунки.'
   };
+  const descriptionsEn = {
+    'dune-2': 'Paul Atreides finds refuge among the Fremen on Arrakis. Alongside Chani, he prepares to face those who destroyed his family while trying to understand the cost of his destiny.',
+    interstellar: 'As Earth becomes increasingly uninhabitable, a team of explorers travels beyond the solar system. For Cooper, the journey tests space, time, and his bond with the children he left behind.',
+    inception: 'Dom Cobb can enter people’s dreams and steal their secrets. His next mission is the opposite: plant an idea so convincingly that its owner believes it was their own.',
+    shawshank: 'Andy Dufresne arrives at Shawshank prison and meets Red. Behind its harsh walls, a story of friendship, dignity, and hope unfolds.',
+    'dark-knight': 'Batman tries to free Gotham from organized crime. The Joker’s arrival threatens the city and the principles of those trying to protect it.',
+    parasite: 'The Kim family gradually finds work in the wealthy Park household. Their meeting becomes a tense story of inequality, hidden desires, and dangerous secrets.',
+    'breaking-bad': 'After a serious diagnosis, chemistry teacher Walter White enters the criminal world with his former student Jesse Pinkman. His effort to provide for his family becomes a test of power, fear, and morality.',
+    chernobyl: 'A dramatic account of the Chornobyl nuclear disaster and the people who tried to contain it. The series explores the cost of silence and the responsibility to tell the truth.',
+    shogun: 'An English sailor arrives in Japan, divided by a struggle for power. Unfamiliar customs, fragile alliances, and political intrigue reshape his view of the world.',
+    'last-of-us': 'After a devastating outbreak, Joel must guide young Ellie across a dangerous country. Their forced partnership gradually becomes a bond that can change them both.',
+    fallout: 'A vault dweller emerges into the world after a nuclear catastrophe. The wasteland challenges her ideas of safety and goodness and introduces people who have learned to survive differently.',
+    'stranger-things': 'A boy’s disappearance in a small town leads his friends to secret experiments, a mysterious girl, and a danger from another dimension.',
+    frieren: 'After defeating the Demon King, elven mage Frieren continues her long life. A new journey helps her understand people, shared memories, and the value of time that cannot be reclaimed.',
+    fullmetal: 'Brothers Edward and Alphonse Elric seek a way to undo the damage of a forbidden alchemical experiment. Their journey reveals secrets far beyond their personal tragedy.',
+    'attack-on-titan': 'Humanity hides behind enormous walls to escape the Titans. When that safety collapses, Eren and his friends enter a conflict that changes how they understand freedom and their enemy.',
+    'death-note': 'Student Light Yagami finds a notebook that can kill anyone whose name is written in it. His plan to create a perfect world becomes an intellectual battle with the mysterious detective L.',
+    'demon-slayer': 'After demons attack his family, Tanjiro searches for a way to save his sister Nezuko. To protect her and others, he becomes a demon slayer.',
+    'spy-family': 'A spy creates a pretend family to complete a mission. He does not know that his wife has a dangerous secret profession and his adopted daughter can read minds.',
+    'hunger-games-sunrise': 'Haymitch Abernathy’s story takes viewers to Panem, 24 years before the events of the first Hunger Games.',
+    'i-play-rocky': 'The story behind the making of Rocky looks at the filming, setbacks, and risks that helped an unknown boxer become a cinema legend.',
+    'rescue-2026': 'A documentary about people rescuing animals in Ukrainian regions near the front line.',
+    'focker-in-law': 'A new family comedy brings viewers back to the Focker family.',
+    'the-altruists': 'A drama series about the rapid rise and collapse of cryptocurrency exchange FTX and the relationship between its founders.',
+    toos: 'A drama series inspired by the high-profile kidnapping of Dutch entrepreneur Toos van der Valk.',
+    trinity: 'A naval commander is drawn into a political conspiracy after an unexpected connection with the defense minister.',
+    'pride-prejudice-2026': 'A new series adaptation of Jane Austen’s novel follows Elizabeth Bennet, Mr. Darcy, and the choice between first impressions and genuine feeling.',
+    charisma: 'An anime about seven charismatic residents of a shared house and their lively everyday lives.',
+    'now-that-we-draw': 'A romantic comedy about two high-school students who dream of creating manga and agree to pretend to be a couple.'
+  };
   const items = [
     ['dune-2','Dune: Part Two','Дюна: Частина друга',2024,'movie','Фантастика','https://www.imdb.com/title/tt15239678/'],
     ['interstellar','Interstellar','Інтерстеллар',2014,'movie','Фантастика','https://www.imdb.com/title/tt0816692/'],
@@ -58,7 +88,7 @@
     ['pride-prejudice-2026','Pride and Prejudice','Гордість і упередження',2026,'series','Драма','https://www.netflix.com/tudum/articles/pride-and-prejudice-cast-photos-release-date-news'],
     ['charisma','Charisma','Charisma',2027,'anime','Комедія','https://anime.charisma-house.com/news/66/'],
     ['now-that-we-draw','Now That We Draw','Тепер ми малюємо',2027,'anime','Комедія','https://kakunaru-anime.com/news/260924_01.html']
-  ].map(([id,title,ukTitle,year,type,genre,source,trailerUrl = null], index) => ({ id,title,ukTitle,year,type,genre,source,trailerUrl, description:descriptions[id], palette:index % 6 }));
+  ].map(([id,title,ukTitle,year,type,genre,source,trailerUrl = null], index) => ({ id,title,ukTitle,year,type,genre,source,trailerUrl, description:descriptions[id], descriptionEn:descriptionsEn[id] || '', palette:index % 6 }));
   const credits = {
     'dune-2': ['Тімоті Шаламе', 'Зендея', 'Ребекка Фергюсон'],
     interstellar: ['Меттью Макконагі', 'Енн Гетевей', 'Джессіка Честейн'],

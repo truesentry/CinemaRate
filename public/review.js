@@ -138,5 +138,4 @@ document.querySelector('#another-review').addEventListener('click', () => { loca
 document.querySelector('#retry-review').addEventListener('click', load);
 document.addEventListener('cinemarate:language', updateReleaseAvailability);
 window.addEventListener('beforeunload', event => { if (dirty() || pending) { event.preventDefault(); event.returnValue = ''; } });
-window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
 load();

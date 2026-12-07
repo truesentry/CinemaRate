@@ -116,21 +116,21 @@ async function load() {
 $('#retry-profile').addEventListener('click', load);
 
 async function loadNotifications() {
-  const list = $('#notifications-list'); const message = $('#notifications-message');
-  $('#notifications-retry').hidden = true; message.textContent = 'Завантажуємо сповіщення…';
+    const list = $('#notifications-list'); const message = $('#notifications-message');
+  $('#notifications-retry').hidden = true; message.textContent = window.CinemaI18n?.language==='en'?'Loading notifications…':'Завантажуємо сповіщення…';
   try {
     const { notifications, unreadCount } = await request('/api/notifications');
-    list.replaceChildren(); message.textContent = notifications.length ? '' : 'Поки немає сповіщень. Тут з’являться оновлення про тайтли та прем’єри, за якими ти стежиш.';
+    list.replaceChildren(); message.textContent = notifications.length ? '' : (window.CinemaI18n?.language==='en'?'No notifications yet. Updates about titles and premieres you follow will appear here.':'Поки немає сповіщень. Тут з’являться оновлення про тайтли та прем’єри, за якими ти стежиш.');
     const badge = $('#notification-count'); badge.hidden = !unreadCount; badge.textContent = String(unreadCount);
     $('#notifications-read-all').hidden = !unreadCount;
     for (const entry of notifications) {
       const row = document.createElement('article'); row.className = `notification-item${entry.readAt ? ' is-read' : ' is-unread'}`;
-      const text = document.createElement('p'); text.textContent = entry.message;
+      const text = document.createElement('p'); text.textContent = window.CinemaI18n?.notificationMessage(entry)||entry.message;
       const time = document.createElement('time'); time.dateTime = entry.createdAt; time.textContent = new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.createdAt));
-      const link = document.createElement('a'); link.href = `title.html?item=${encodeURIComponent(entry.titleId)}`; link.textContent = 'Відкрити тайтл →';
+      const link = document.createElement('a'); link.href = `title.html?item=${encodeURIComponent(entry.titleId)}`; link.textContent = window.CinemaI18n?.language==='en'?'Open title →':'Відкрити тайтл →';
       row.append(text, time, link);
       if (!entry.readAt) {
-        const read = document.createElement('button'); read.type = 'button'; read.className = 'notification-mark-read'; read.textContent = 'Позначити прочитаним';
+        const read = document.createElement('button'); read.type = 'button'; read.className = 'notification-mark-read'; read.textContent = window.CinemaI18n?.language==='en'?'Mark as read':'Позначити прочитаним';
         read.addEventListener('click', async () => { read.disabled = true; try { await request(`/api/notifications/${entry.id}/read`, { method: 'POST' }); await loadNotifications(); } catch (error) { read.disabled = false; message.textContent = error.message; } });
         row.append(read);
       }
@@ -224,7 +224,13 @@ passwordChangeForm.addEventListener('submit', async event => {
 window.addEventListener('beforeunload', event => { if (dirty() || saving) { event.preventDefault(); event.returnValue = ''; } });
 document.addEventListener('cinemarate:language',()=>{if(user){renderJoinedDate();loadReviews();loadNotifications();}});
 load();
-window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
+window.addEventListener('pageshow', async event => {
+  if (!event.persisted || !user) return;
+  try {
+    const result = await request('/api/auth/me');
+    if (!result.user || result.user.id !== user.id) window.location.replace('/?auth=login&next=profile');
+  } catch { /* Keep the cached profile visible if the session check is temporarily offline. */ }
+});
 
 async function loadReviews() {
   $('#reviews-status').textContent = 'Завантажуємо відгуки…'; $('#retry-reviews').hidden = true;
@@ -240,11 +246,11 @@ async function loadReviews() {
       const title = document.createElement('h3'); title.textContent = review.title;
       const normalize = value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
       const item = CinemaCatalog.find(item => item.type === review.type && [item.title, item.ukTitle].some(name => normalize(name) === normalize(review.title)));
-      if (item) { const link = document.createElement('a'); link.href = `title.html?item=${item.id}`; link.textContent = review.title; title.replaceChildren(link); }
+      if (item) { const link = document.createElement('a'); link.href = `title.html?item=${item.id}`; link.textContent = window.CinemaI18n?.titleName(item)||review.title; title.replaceChildren(link); }
       const meta = document.createElement('p'); meta.className = 'saved-review-meta';
       const english=window.CinemaI18n?.language==='en';
       const watched=review.watchedOn?new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{dateStyle:'medium'}).format(new Date(`${review.watchedOn}T12:00:00`)):'';
-      meta.textContent = `${{ movie: english?'Movie':'Фільм', series: english?'TV series':'Серіал', anime: 'Аніме' }[review.type]}${review.season ? ` · ${english?'season':'сезон'} ${review.season}` : ''} · ${review.score}/10${watched ? ` · ${english?'Watched':'Переглянуто'} ${watched}` : ''}`;
+      meta.textContent = `${{ movie: english?'Movie':'Фільм', series: english?'TV series':'Серіал', anime: english?'Anime':'Аніме' }[review.type]}${review.season ? ` · ${english?'season':'сезон'} ${review.season}` : ''} · ${review.score}/10${watched ? ` · ${english?'Watched':'Переглянуто'} ${watched}` : ''}`;
       const text = document.createElement('p'); text.className = 'saved-review-text'; text.textContent = review.text?.trim() || (english?'Saved rating without a written review.':'Збережена оцінка без письмового відгуку.');
       article.append(title, meta);
       if (review.spoilers) { const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = english?'Contains spoilers — show review':'Містить спойлери — показати відгук'; details.append(summary, text); article.append(details); }

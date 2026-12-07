@@ -4,7 +4,7 @@
   <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Керування ролями CinemaRate." />
   <title>Керування CinemaRate</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="styles.css" /><link rel="stylesheet" href="redesign.css" />
 </head>
 <body class="profile-page dashboard-page admin-page">
@@ -30,16 +30,18 @@
           <label>Тип<select name="type" required><option value="">Оберіть тип</option><option value="movie">Фільм</option><option value="series">Серіал</option><option value="anime">Аніме</option></select></label><label>Рік<input name="year" type="number" min="1888" max="2036" required /></label>
           <label>Жанр<input name="genre" required minlength="2" maxlength="60" /></label><label>Джерело (HTTPS)<input name="source" type="url" maxlength="2048" placeholder="https://…" /></label>
           <label>Підпис учасників<input name="creditsLabel" maxlength="80" placeholder="У головних ролях / Актори озвучення" /></label><label>Актори / актори озвучення<input name="credits" maxlength="2000" placeholder="Ім’я, Ім’я, Ім’я" /></label>
-          <label class="manager-wide">Опис<textarea name="description" required minlength="20" maxlength="1200" rows="3"></textarea></label>
+          <label class="manager-wide">Опис українською<textarea name="description" required minlength="20" maxlength="1200" rows="3"></textarea></label>
+          <label class="manager-wide">Опис англійською<textarea name="descriptionEn" required minlength="20" maxlength="1200" rows="3"></textarea></label>
           <div class="manager-cover-tools manager-wide"><label for="title-cover-file">Обкладинка тайтлу <span class="field-hint">PNG, JPG або WebP до 8 МБ · зображення буде підігнане під постер</span><input id="title-cover-file" name="coverFile" type="file" accept="image/png,image/jpeg,image/webp" /></label><img id="title-cover-preview" class="manager-cover-preview" alt="Попередній перегляд обкладинки тайтлу" hidden><button id="remove-title-cover" class="cancel-edit" type="button" hidden>Прибрати поточну обкладинку</button><span id="title-cover-feedback" class="manager-feedback" role="status" aria-live="polite"></span></div>
           <div class="manager-form-actions"><button class="primary-button" type="submit">Додати до каталогу</button><button id="cancel-title-edit" class="cancel-edit" type="button" hidden>Скасувати редагування</button></div><p id="title-form-feedback" class="manager-feedback" role="status" aria-live="polite"></p>
         </form>
       </section>
       <section class="settings-panel manager-section"><p class="eyebrow">ПРЕМ’ЄРИ</p><h2>Додати подію календаря</h2>
         <form id="new-release-form" class="manager-form" novalidate>
-          <label>Тайтл<select name="titleId" required><option value="">Завантажуємо каталог…</option></select></label><label>Подія<input name="eventLabel" required minlength="3" maxlength="80" placeholder="Прем’єра у кіно" /></label>
+          <label>Тайтл<select name="titleId" required><option value="">Завантажуємо каталог…</option></select></label><label>Подія українською<input name="eventLabel" required minlength="3" maxlength="80" placeholder="Прем’єра у кіно" /></label>
+          <label>Подія англійською<input name="eventLabelEn" required minlength="3" maxlength="80" placeholder="Theatrical release" /></label>
           <label>Точна дата<input name="date" type="date" /></label><label>Або місяць<input name="month" type="month" /></label><label>Регіон<select name="market" required><option value="">Оберіть регіон</option><option value="UA">Україна</option><option value="WORLDWIDE">Світовий реліз</option><option value="JP">Японія</option><option value="UNSPECIFIED">Не вказано</option></select></label>
-          <label>Платформа / кінотеатр<input name="platform" maxlength="100" /></label><label class="manager-wide">Посилання на джерело<input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://…" /></label>
+          <label>Платформа / кінотеатр<input name="platform" required maxlength="100" /></label><label>Платформа англійською<input name="platformEn" required maxlength="100" /></label><label class="manager-wide">Посилання на джерело<input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://…" /></label>
           <button class="primary-button" type="submit">Додати подію</button><p class="manager-feedback" role="status"></p>
         </form><div id="managed-releases" class="managed-releases"></div>
       </section>

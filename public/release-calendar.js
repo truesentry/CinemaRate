@@ -98,6 +98,8 @@
   const typeNames = { movie: { uk:'Фільм', en:'Movie' }, series: { uk:'Серіал', en:'TV series' }, anime: { uk:'Аніме', en:'Anime' } };
   const eventLabels = { 'Прем’єра у кіно':{uk:'Прем’єра у кіно',en:'Theatrical release'}, 'Прем’єра серіалу':{uk:'Прем’єра серіалу',en:'Series premiere'}, 'Прем’єра японського телеефіру':{uk:'Прем’єра японського телеефіру',en:'Japanese TV premiere'}, 'Прем’єра аніме · день не оголошено':{uk:'Прем’єра аніме · день не оголошено',en:'Anime premiere · date TBA'} };
   const displayTitle=title=>localeKey()==='en'?title.title:title.ukTitle;
+  const displayEventLabel=event=>localeKey()==='en'?(event.eventLabelEn||(eventLabels[event.eventLabel]||{en:event.eventLabel}).en):event.eventLabel;
+  const displayPlatform=event=>localeKey()==='en'?(event.platformEn||window.CinemaI18n?.translate(event.platform)||event.platform):event.platform;
   const dateFor = iso => {
     const [y, m, d] = iso.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d));
@@ -120,7 +122,7 @@
     const top = document.createElement('p');
     top.className = 'release-event-meta';
     const kind = document.createElement('span');
-    kind.textContent = `${typeNames[event.type][localeKey()]} · ${(eventLabels[event.eventLabel]||{uk:event.eventLabel,en:event.eventLabel})[localeKey()]}`;
+    kind.textContent = `${typeNames[event.type][localeKey()]} · ${displayEventLabel(event)}`;
     top.append(kind);
     const link = document.createElement('a');
     link.className = 'release-event-title';
@@ -128,7 +130,7 @@
     link.textContent = displayTitle(title);
     const platform = document.createElement('p');
     platform.className = 'release-event-platform';
-    platform.textContent = event.platform;
+    platform.textContent = displayPlatform(event);
     const details = document.createElement('div');
     details.className = 'release-event-links';
     if (monthOnly && showMonthTiming) {
@@ -181,6 +183,22 @@
     $('#release-status').textContent = localeKey()==='en'
       ? `${totalMonthEvents} ${totalMonthEvents===1?'release':'releases'} this month (${monthEvents.length} exact date${monthEvents.length===1?'':'s'}${monthOnlyEvents.length?`, ${monthOnlyEvents.length} date${monthOnlyEvents.length===1?'':'s'} TBA`:''}).`
       : `У цьому місяці ${totalMonthEvents} ${totalMonthEvents === 1 ? 'реліз' : totalMonthEvents > 1 && totalMonthEvents < 5 ? 'релізи' : 'релізів'}${monthOnlyEvents.length ? ` · ${monthOnlyEvents.length} без точної дати` : ''}.`;
+    const monthOverview=$('#release-month-overview');
+    const monthHost=$('#release-month-events');
+    const overviewEvents=[...monthEvents.map(event=>({event,date:event.date})),...monthOnlyEvents.map(event=>({event,date:event.month}))]
+      .sort((a,b)=>a.date.localeCompare(b.date)||displayTitle(titles.get(a.event.titleId)).localeCompare(displayTitle(titles.get(b.event.titleId)),localeKey()));
+    $('#release-month-overview-heading').textContent=localeKey()==='en'?'Releases this month':'Релізи цього місяця';
+    monthOverview.hidden=overviewEvents.length===0;
+    monthHost.replaceChildren(...overviewEvents.map(({event})=>{
+      const title=titles.get(event.titleId);
+      const card=document.createElement('article');card.className=`release-month-item release-month-item-${event.type}`;
+      const date=document.createElement('time');date.className='release-month-item-date';date.dateTime=event.date||event.month;
+      if(event.date)date.textContent=new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{day:'numeric',month:'short',timeZone:'UTC'}).format(dateFor(event.date));
+      else{const [eventYear,eventMonth]=event.month.split('-').map(Number);date.textContent=`${monthFormat.format(new Date(Date.UTC(eventYear,eventMonth-1,1)))} · ${localeKey()==='en'?'date TBA':'день не оголошено'}`;}
+      const link=document.createElement('a');link.className='release-month-item-title';link.href=`title.html?item=${encodeURIComponent(title.id)}`;link.textContent=displayTitle(title);
+      const kind=document.createElement('span');kind.className='release-month-item-kind';kind.textContent=`${typeNames[event.type][localeKey()]} · ${displayEventLabel(event)}`;
+      card.append(date,link,kind);return card;
+    }));
     const cells = [];
     const listHost=$('#release-list');
     listHost.replaceChildren();
@@ -300,8 +318,8 @@
     for(const event of monthEvents){
       const title=titles.get(event.titleId);
       const nextDay=new Date(dateFor(event.date).getTime()+86400000).toISOString().slice(0,10).replace(/-/g,'');
-      const label=(eventLabels[event.eventLabel]||{uk:event.eventLabel,en:event.eventLabel})[localeKey()];
-      lines.push('BEGIN:VEVENT',`UID:${escapeIcs(event.id)}@cinemarate`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${event.date.replace(/-/g,'')}`,`DTEND;VALUE=DATE:${nextDay}`,`SUMMARY:${escapeIcs(displayTitle(title))}`,`DESCRIPTION:${escapeIcs(`${label} · ${event.platform}`)}`,`URL:${escapeIcs(event.sourceUrl)}`,'END:VEVENT');
+      const label=displayEventLabel(event);
+      lines.push('BEGIN:VEVENT',`UID:${escapeIcs(event.id)}@cinemarate`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${event.date.replace(/-/g,'')}`,`DTEND;VALUE=DATE:${nextDay}`,`SUMMARY:${escapeIcs(displayTitle(title))}`,`DESCRIPTION:${escapeIcs(`${label} · ${displayPlatform(event)}`)}`,`URL:${escapeIcs(event.sourceUrl)}`,'END:VEVENT');
     }
     lines.push('END:VCALENDAR');
     const blob=new Blob([lines.map(foldIcsLine).join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'});

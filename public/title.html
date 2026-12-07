@@ -4,7 +4,7 @@
   <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Інформація про фільми, серіали й аніме на CinemaRate." />
   <title>Тайтл — CinemaRate</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="redesign.css" />
 </head>
@@ -26,10 +26,24 @@
       </div>
       <section class="trailer-section" aria-labelledby="trailer-heading">
         <div class="trailer-heading"><div><p class="eyebrow">ВІДЕО</p><h2 id="trailer-heading">Трейлер</h2></div><span class="trailer-tag">ОФІЦІЙНИЙ ТРЕЙЛЕР</span></div>
-        <div id="trailer-placeholder" class="trailer-player-placeholder" role="status"><span class="trailer-play" aria-hidden="true">▶</span><div><strong>Відео з’явиться тут</strong><p id="trailer-status">Трейлер для цього тайтлу поки не додано.</p></div><span class="trailer-duration">—:—</span></div>
-        <video id="title-trailer" controls playsinline preload="none" hidden aria-labelledby="trailer-heading"></video>
-        <iframe id="title-trailer-embed" title="Відеотрейлер тайтлу" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" loading="lazy" hidden></iframe>
-        <a id="trailer-youtube-link" class="trailer-youtube-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Відкрити відео на YouTube ↗</a>
+        <div class="trailer-media-layout">
+          <div class="trailer-player-column">
+            <div id="trailer-placeholder" class="trailer-player-placeholder" role="status"><span class="trailer-play" aria-hidden="true">▶</span><div><strong>Відео з’явиться тут</strong><p id="trailer-status">Трейлер для цього тайтлу поки не додано.</p></div><span class="trailer-duration">—:—</span></div>
+            <video id="title-trailer" controls playsinline preload="none" hidden aria-labelledby="trailer-heading"></video>
+            <iframe id="title-trailer-embed" title="Відеотрейлер тайтлу" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" loading="lazy" hidden></iframe>
+            <a id="trailer-youtube-link" class="trailer-youtube-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Відкрити відео на YouTube ↗</a>
+          </div>
+          <aside class="title-stills-panel" aria-labelledby="title-stills-heading">
+            <div class="title-stills-heading"><h3 id="title-stills-heading">Кадри з фільму</h3><span id="title-stills-count">0</span></div>
+            <div id="title-stills" class="title-stills-grid"></div>
+            <p id="title-stills-empty" class="title-stills-empty">Фото з фільму поки не додано.</p>
+            <form id="title-stills-editor" class="title-stills-editor" hidden>
+              <label for="title-stills-file">Додати кадри (PNG, JPG або WebP, до 8 МБ кожен)</label>
+              <input id="title-stills-file" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+              <p id="title-stills-message" role="status" aria-live="polite"></p>
+            </form>
+          </aside>
+        </div>
         <form id="trailer-editor" class="trailer-editor" hidden>
           <label for="trailer-url">Посилання на YouTube або файл MP4/WebM</label>
           <div><input id="trailer-url" type="url" maxlength="2048" placeholder="https://youtu.be/XXXXXXXXXXX" required /><button class="primary-button" type="submit">Зберегти трейлер</button><button id="remove-trailer" class="cancel-edit" type="button" hidden>Видалити</button></div>

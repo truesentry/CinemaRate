@@ -1,11 +1,12 @@
 (function () {
   const catalog = Array.isArray(window.CinemaCatalog) ? window.CinemaCatalog : [];
   const normalize = window.CatalogSearch?.text || (value => value.trim().toLocaleLowerCase());
-  const labels = { movie: 'Фільм', series: 'Серіал', anime: 'Аніме' };
+  const labels = { movie: {uk:'Фільм',en:'Movie'}, series: {uk:'Серіал',en:'TV series'}, anime: {uk:'Аніме',en:'Anime'} };
+  const displayTitle = item => window.CinemaI18n?.titleName(item) || item.ukTitle;
   function attach(inputId, hostId) {
     const input = document.getElementById(inputId); const host = document.getElementById(hostId);
     if (!input || !host) return () => {};
-    const list = document.createElement('div'); list.id = `${hostId}-list`; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Знайдені тайтли');
+    const list = document.createElement('div'); list.id = `${hostId}-list`; list.setAttribute('role', 'listbox');
     const status = document.createElement('p'); status.className = 'suggestion-status'; status.setAttribute('role', 'status');
     host.append(list, status);
     input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-controls', list.id); input.setAttribute('aria-expanded', 'false');
@@ -23,11 +24,13 @@
         link.className = 'suggestion-option'; link.setAttribute('role', 'option'); link.setAttribute('aria-selected', 'false'); link.tabIndex = -1;
         const badge = document.createElement('span'); badge.className = `suggestion-badge palette-${item.palette}`; badge.textContent = item.title.slice(0, 1); badge.setAttribute('aria-hidden', 'true');
         const text = document.createElement('span'); text.className = 'suggestion-copy';
-        const name = document.createElement('strong'); name.textContent = item.ukTitle;
-        const meta = document.createElement('small'); meta.textContent = `${item.title} · ${item.year} · ${labels[item.type]}`;
+        const name = document.createElement('strong'); name.textContent = displayTitle(item);
+        const meta = document.createElement('small'); meta.textContent = `${item.title} · ${item.year} · ${labels[item.type][window.CinemaI18n?.language==='en'?'en':'uk']}`;
         text.append(name, meta); link.append(badge, text); list.append(link); options.push(link);
       });
-      status.textContent = matches.length ? `Підказки: ${Math.min(matches.length, 6)}${matches.length > 6 ? ` із ${matches.length}` : ''}. ↑ ↓ — обрати, Enter — відкрити.` : 'Тайтлів із такою назвою не знайдено.';
+      const english=window.CinemaI18n?.language==='en';
+      list.setAttribute('aria-label',english?'Matching titles':'Знайдені тайтли');
+      status.textContent = matches.length ? (english?`${Math.min(matches.length,6)} of ${matches.length} suggestions. Use ↑ ↓ to choose, Enter to open.`:`Підказки: ${Math.min(matches.length, 6)}${matches.length > 6 ? ` із ${matches.length}` : ''}. ↑ ↓ — обрати, Enter — відкрити.`) : (english?'No titles match that name.':'Тайтлів із такою назвою не знайдено.');
       host.hidden = false; input.setAttribute('aria-expanded', 'true');
     }
     input.addEventListener('input', update); input.addEventListener('focus', update);
@@ -47,6 +50,7 @@
     });
     document.addEventListener('pointerdown', event => { if (event.target !== input && !host.contains(event.target)) close(); });
     input.addEventListener('blur', event => { if (!host.contains(event.relatedTarget)) close(); });
+    document.addEventListener('cinemarate:language',()=>{if(!host.hidden)update();});
     return close;
   }
   const closeHeader = attach('site-search', 'header-suggestions');

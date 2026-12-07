@@ -22,13 +22,15 @@
   let hovering = false;
   let focusing = false;
   let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduced-motion');
+  const displayTitle = item => window.CinemaI18n?.titleName(item) || item.ukTitle;
+  const typeLabel = type => window.CinemaI18n?.translate(labels[type] || 'ТАЙТЛ') || labels[type] || 'ТАЙТЛ';
 
   function titleLink(item) { return `title.html?item=${encodeURIComponent(item.id)}`; }
   function renderPagination() {
     pagination.replaceChildren(...titles.map((item, slideIndex) => {
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'hero-pagination-dot';
-      button.setAttribute('aria-label', `Показати ${item.ukTitle}`);
+      button.setAttribute('aria-label', `Показати ${displayTitle(item)}`);
       button.setAttribute('aria-pressed', String(slideIndex === index));
       button.addEventListener('click', () => show(slideIndex));
       return button;
@@ -45,8 +47,8 @@
       if (typeof item.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(item.posterUrl)) art.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${item.posterUrl}")`;
       const artName = document.createElement('strong'); artName.textContent = item.title; art.append(artName);
       const copy = document.createElement('span'); copy.className = 'hero-next-copy';
-      const name = document.createElement('strong'); name.textContent = item.ukTitle;
-      const meta = document.createElement('span'); meta.textContent = `${item.year} · ${labels[item.type] || 'ТАЙТЛ'}`;
+      const name = document.createElement('strong'); name.textContent = displayTitle(item);
+      const meta = document.createElement('span'); meta.textContent = `${item.year} · ${typeLabel(item.type)}`;
       const action = document.createElement('span'); action.className = 'hero-next-action'; action.textContent = 'Переглянути →';
       copy.append(name, meta, action); button.append(art, copy); return button;
     }));
@@ -60,23 +62,23 @@
     feature.classList.remove('is-changing');
     void feature.offsetWidth;
     if (!paused) feature.classList.add('is-changing');
-    document.querySelector('#hero-kicker').textContent = `ВИБІР CINEMARATE · ${labels[item.type] || 'ТАЙТЛ'}`;
-    featureTitle.textContent = item.ukTitle;
+    document.querySelector('#hero-kicker').textContent = `${window.CinemaI18n?.language==='en'?'CINEMARATE PICK':'ВИБІР CINEMARATE'} · ${typeLabel(item.type)}`;
+    featureTitle.textContent = displayTitle(item);
     const meta = document.querySelector('#hero-meta');
-    meta.replaceChildren(...[String(item.year), labels[item.type] || 'Тайтл', item.genre].map(value => {
+    meta.replaceChildren(...[String(item.year), typeLabel(item.type), window.CinemaI18n?.translate(item.genre) || item.genre].map(value => {
       const tag = document.createElement('span'); tag.textContent = value; return tag;
     }));
-    document.querySelector('#hero-description').textContent = item.description;
+    document.querySelector('#hero-description').textContent = window.CinemaI18n?.titleDescription(item) || item.description;
     document.querySelector('#hero-details').href = url;
     document.querySelector('#hero-poster').href = url;
-    document.querySelector('#hero-poster').setAttribute('aria-label', `Відкрити сторінку «${item.ukTitle}»`);
+    document.querySelector('#hero-poster').setAttribute('aria-label', `Відкрити сторінку «${displayTitle(item)}»`);
     posterArt.className = `hero-poster-art palette-${item.palette}`;
     if(posterUrl)posterArt.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${posterUrl}")`;else posterArt.style.removeProperty('background-image');
     document.querySelector('#hero-poster-title').textContent = item.title;
     watchButton.dataset.watchlistTitle = item.id;
-    watchButton.dataset.watchlistName = item.ukTitle;
-    watchButton.setAttribute('data-add-label', '＋ Watchlist');
-    watchButton.setAttribute('data-remove-label', '✓ У Watchlist');
+    watchButton.dataset.watchlistName = displayTitle(item);
+    watchButton.setAttribute('data-add-label', window.CinemaI18n?.language==='en'?'＋ Watchlist':'＋ До списку');
+    watchButton.setAttribute('data-remove-label', window.CinemaI18n?.language==='en'?'✓ In Watchlist':'✓ У списку');
     document.querySelector('#hero-slide-count').textContent = `${String(index + 1).padStart(2, '0')} / ${String(titles.length).padStart(2, '0')}`;
     renderPagination(); renderUpNext();
     window.CinemaWatchlist?.paintAll();
@@ -90,6 +92,7 @@
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   motionPreference.addEventListener?.('change', event => { paused = event.matches || document.documentElement.classList.contains('reduced-motion'); });
   window.addEventListener('cinemarate:preferences', event => { paused = Boolean(event.detail?.reducedMotion || motionPreference.matches); });
+  document.addEventListener('cinemarate:language',()=>{renderPagination();show(index);});
   show(0);
   window.setInterval(() => { if (!paused && !hovering && !focusing && !document.hidden) show(index + 1); }, 8500);
 })();

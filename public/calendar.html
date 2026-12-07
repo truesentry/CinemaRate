@@ -4,13 +4,13 @@
   <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Календар прем’єр фільмів, серіалів і аніме CinemaRate." />
   <title>Календар прем’єр — CinemaRate</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="styles.css" /><link rel="stylesheet" href="redesign.css" />
 </head>
 <body class="profile-page standalone-page calendar-page">
   <header class="header profile-header">
     <a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a>
-    <a class="header-catalog" href="index.html#popular"><span>Каталог</span></a>
+    <a class="header-catalog" href="index.html#popular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg><span>Каталог</span></a>
     <div data-header-search class="header-search-slot"></div>
     <div class="header-actions"><a id="header-account" class="login" href="/?auth=login">Увійти</a></div>
   </header>
@@ -25,7 +25,7 @@
         <div class="release-calendar-actions"><button id="release-next-event" type="button">Найближчий реліз</button><button id="release-export" type="button" aria-label="Експортувати точні дати релізів цього місяця у файл календаря">Експорт .ics</button></div>
         <div class="release-month-controls"><button id="release-previous" type="button" aria-label="Попередній місяць">←</button><h3 id="release-month-label" aria-live="polite"></h3><button id="release-next" type="button" aria-label="Наступний місяць">→</button><button id="release-today" type="button">Сьогодні</button></div>
       </div>
-      <div class="release-layout"><div class="release-calendar-card"><div class="release-weekdays" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span></div><div id="release-grid" class="release-grid" role="grid" aria-label="Дні місяця"></div><div id="release-list" class="release-list" hidden></div><p id="release-status" class="release-status" role="status" aria-live="polite"></p></div><aside class="release-details" aria-live="polite" aria-label="Релізи вибраного дня"><p class="eyebrow">ВИБРАНИЙ ДЕНЬ</p><h2 id="release-day-heading"></h2><div id="release-day-events" class="release-event-list"></div><section id="release-month-only-section" class="release-month-only-section" hidden><p class="eyebrow">ДЕНЬ ЩЕ НЕ ОГОЛОШЕНО</p><div id="release-month-only" class="release-event-list"></div></section></aside></div>
+      <div class="release-layout"><div class="release-calendar-card"><div class="release-weekdays" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span></div><div id="release-grid" class="release-grid" role="grid" aria-label="Дні місяця"></div><div id="release-list" class="release-list" hidden></div><p id="release-status" class="release-status" role="status" aria-live="polite"></p><section id="release-month-overview" class="release-month-overview" hidden><h2 id="release-month-overview-heading">Релізи цього місяця</h2><div id="release-month-events" class="release-month-events"></div></section></div><aside class="release-details" aria-live="polite" aria-label="Релізи вибраного дня"><p class="eyebrow">ВИБРАНИЙ ДЕНЬ</p><h2 id="release-day-heading"></h2><div id="release-day-events" class="release-event-list"></div><section id="release-month-only-section" class="release-month-only-section" hidden><p class="eyebrow">ДЕНЬ ЩЕ НЕ ОГОЛОШЕНО</p><div id="release-month-only" class="release-event-list"></div></section></aside></div>
       <p class="calendar-signin-hint">Натисни «Нагадати про реліз» на події з точною датою, щоб отримати сповіщення у профілі.</p>
     </section>
   </main>

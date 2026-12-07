@@ -1,6 +1,7 @@
 const statusLine = document.querySelector('#admin-status');
 const usersHost = document.querySelector('#admin-users');
 const roleNames = { user: 'Користувач', producer: 'Продюсер', admin: 'Адміністратор' };
+const displayTitle = item => window.CinemaI18n?.titleName(item) || item.ukTitle;
 
 async function api(url, options) {
   const response = await fetch(url, options);
@@ -116,12 +117,13 @@ function resetTitleForm(){
 }
 function fillTitleForm(item){
   for(const key of ['title','ukTitle','type','year','genre','source','creditsLabel','description']) titleForm.elements[key].value=item[key]??'';
+  titleForm.elements.descriptionEn.value=item.descriptionEn||item.description||'';
   titleForm.elements.credits.value=(item.credits||[]).join(', ');
   titleForm.dataset.editId=item.id;
   coverFileInput.value='';setCoverPreview(item.posterUrl||'');
   document.querySelector('#remove-title-cover').hidden=!item.posterUrl;
   document.querySelector('#title-cover-feedback').textContent='';
-  document.querySelector('#title-form-heading').textContent=`Редагувати: ${item.ukTitle}`;
+  document.querySelector('#title-form-heading').textContent=window.CinemaI18n?.language==='en'?`Edit: ${displayTitle(item)}`:`Редагувати: ${displayTitle(item)}`;
   titleForm.querySelector('button[type=submit]').textContent='Зберегти зміни';
   document.querySelector('#cancel-title-edit').hidden=false;
   titleForm.scrollIntoView({behavior:'smooth',block:'center'});
@@ -129,23 +131,24 @@ function fillTitleForm(item){
 function renderManagedTitles(){
   const query=document.querySelector('#manage-title-search').value.trim().toLocaleLowerCase('uk');
   const filtered=managedTitles.filter(item=>`${item.ukTitle} ${item.title} ${item.type} ${item.year}`.toLocaleLowerCase('uk').includes(query));
-  document.querySelector('#managed-title-count').textContent=`${filtered.length} із ${managedTitles.length}`;
+  document.querySelector('#managed-title-count').textContent=window.CinemaI18n?.language==='en'?`${filtered.length} of ${managedTitles.length}`:`${filtered.length} із ${managedTitles.length}`;
   titlesHost.replaceChildren();
-  if(!filtered.length){const empty=document.createElement('p');empty.className='manager-empty';empty.textContent='За цим пошуком тайтлів не знайдено.';titlesHost.append(empty);return;}
+  if(!filtered.length){const empty=document.createElement('p');empty.className='manager-empty';empty.textContent=window.CinemaI18n?.language==='en'?'No titles match this search.':'За цим пошуком тайтлів не знайдено.';titlesHost.append(empty);return;}
   for(const item of filtered){
     const row=document.createElement('article');row.className='managed-title-row';
     const identity=document.createElement('div');identity.className='managed-title-identity';
-    const name=document.createElement('strong');name.textContent=item.ukTitle;
-    const meta=document.createElement('span');meta.textContent=`${item.title} · ${titleTypeNames[item.type]} · ${item.year}`;
+    const name=document.createElement('strong');name.textContent=displayTitle(item);
+    const meta=document.createElement('span');meta.textContent=`${item.title} · ${window.CinemaI18n?.translate(titleTypeNames[item.type])||titleTypeNames[item.type]} · ${item.year}`;
     identity.append(name,meta);
     const actions=document.createElement('div');actions.className='managed-title-actions';
-    const edit=document.createElement('button');edit.type='button';edit.className='cancel-edit';edit.textContent='Редагувати картку';edit.addEventListener('click',()=>fillTitleForm(item));
-    const open=document.createElement('a');open.className='cancel-edit';open.href=`title.html?item=${encodeURIComponent(item.id)}`;open.textContent='Трейлер та сторінка ↗';
+    const edit=document.createElement('button');edit.type='button';edit.className='cancel-edit';edit.textContent=window.CinemaI18n?.language==='en'?'Edit title':'Редагувати картку';edit.addEventListener('click',()=>fillTitleForm(item));
+    const open=document.createElement('a');open.className='cancel-edit';open.href=`title.html?item=${encodeURIComponent(item.id)}`;open.textContent=window.CinemaI18n?.language==='en'?'Trailer and page ↗':'Трейлер та сторінка ↗';
     actions.append(edit,open);row.append(identity,actions);titlesHost.append(row);
   }
 }
 async function loadManagedTitles(){const {titles}=await api('/api/manage/titles');managedTitles=titles;renderManagedTitles();}
 document.querySelector('#manage-title-search').addEventListener('input',renderManagedTitles);
+document.addEventListener('cinemarate:language',()=>{renderManagedTitles();const item=managedTitles.find(entry=>entry.id===titleForm.dataset.editId);if(item)document.querySelector('#title-form-heading').textContent=window.CinemaI18n?.language==='en'?`Edit: ${displayTitle(item)}`:`Редагувати: ${displayTitle(item)}`;});
 document.querySelector('#cancel-title-edit').addEventListener('click',()=>{resetTitleForm();document.querySelector('#title-form-feedback').textContent='';});
 coverFileInput.addEventListener('change',()=>{
   const file=coverFileInput.files?.[0];
@@ -183,7 +186,7 @@ titleForm.addEventListener('submit',async event=>{
     const savedId=id||result.item.id;
     if(coverFile){
       titleForm.dataset.editId=savedId;
-      if(!id){newlyCreated=true;document.querySelector('#title-form-heading').textContent=`Редагувати: ${result.item.ukTitle}`;titleForm.querySelector('button[type=submit]').textContent='Зберегти зміни';document.querySelector('#cancel-title-edit').hidden=false;}
+      if(!id){newlyCreated=true;document.querySelector('#title-form-heading').textContent=window.CinemaI18n?.language==='en'?`Edit: ${displayTitle(result.item)}`:`Редагувати: ${displayTitle(result.item)}`;titleForm.querySelector('button[type=submit]').textContent='Зберегти зміни';document.querySelector('#cancel-title-edit').hidden=false;}
       await api(`/api/manage/titles/${encodeURIComponent(savedId)}/cover`,{method:'PUT',headers:{'Content-Type':coverFile.type},body:coverFile});
     }
     resetTitleForm();feedback.textContent=id?'Картку тайтлу оновлено.':'Тайтл додано.';
@@ -202,10 +205,34 @@ releaseForm.addEventListener('submit',async event=>{
   catch(error){feedback.textContent=error.message;}
 });
 async function loadManagedReleases(){
-  const {releases,titles}=await api('/api/manage/releases'); const select=releaseForm.elements.titleId;
-  const selected=select.value; select.replaceChildren(new Option('Оберіть тайтл',''),...titles.map(t=>new Option(`${t.ukTitle} · ${{movie:'фільм',series:'серіал',anime:'аніме'}[t.type]}`,t.id)));if(selected)select.value=selected;
+  const {releases,titles}=await api('/api/manage/releases');
+  const english=window.CinemaI18n?.language==='en';
+  const names=Object.fromEntries(titles.map(item=>[item.id,english?(item.title||item.ukTitle):item.ukTitle]));
+  const typeNames=english?{movie:'Movie',series:'TV series',anime:'Anime'}:{movie:'фільм',series:'серіал',anime:'аніме'};
+  const marketNames=english?{UA:'Ukraine',WORLDWIDE:'Worldwide',JP:'Japan',UNSPECIFIED:'Unspecified'}:{UA:'Україна',WORLDWIDE:'Світовий реліз',JP:'Японія',UNSPECIFIED:'Не вказано'};
+  const select=releaseForm.elements.titleId;
+  const selected=select.value;
+  select.replaceChildren(new Option(english?'Choose a title':'Оберіть тайтл',''),...titles.map(item=>new Option(`${names[item.id]} · ${typeNames[item.type]}`,item.id)));
+  if(selected)select.value=selected;
   const host=document.querySelector('#managed-releases');host.replaceChildren();
-  for(const entry of releases){const row=document.createElement('article');row.className='managed-release-row';const title=document.createElement('strong');title.textContent=titles.find(t=>t.id===entry.titleId)?.ukTitle||'Тайтл';const date=document.createElement('span');date.textContent=entry.date||`${entry.month} · день не визначено`;const edit=document.createElement('button');edit.type='button';edit.className='cancel-edit';edit.textContent='Редагувати подію';edit.addEventListener('click',()=>{releaseForm.dataset.editId=entry.id;releaseForm.elements.titleId.value=entry.titleId;releaseForm.elements.eventLabel.value=entry.eventLabel;releaseForm.elements.date.value=entry.date||'';releaseForm.elements.month.value=entry.month||'';releaseForm.elements.market.value=entry.market;releaseForm.elements.platform.value=entry.platform;releaseForm.elements.sourceUrl.value=entry.sourceUrl;releaseForm.querySelector('button[type=submit]').textContent='Зберегти подію';releaseForm.scrollIntoView({behavior:'smooth',block:'center'});});const remove=document.createElement('button');remove.type='button';remove.className='cancel-edit';remove.textContent='Видалити';remove.addEventListener('click',async()=>{if(!confirm('Видалити цю подію з календаря?'))return;try{await api(`/api/manage/releases/${encodeURIComponent(entry.id)}`,{method:'DELETE'});await loadManagedReleases();}catch(error){statusLine.textContent=error.message;}});row.append(title,date,edit,remove);host.append(row);}
+  for(const entry of releases){
+    const row=document.createElement('article');row.className='managed-release-row';
+    const title=document.createElement('strong');title.textContent=names[entry.titleId]||(english?'Title':'Тайтл');
+    const date=document.createElement('time');
+    if(entry.date){date.dateTime=entry.date;date.textContent=new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(`${entry.date}T12:00:00Z`));}
+    else{const [year,month]=entry.month.split('-').map(Number);date.textContent=`${new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(year,month-1,1)))} · ${english?'date TBA':'день не визначено'}`;}
+    const market=document.createElement('span');market.textContent=marketNames[entry.market]||entry.market;
+    const edit=document.createElement('button');edit.type='button';edit.className='cancel-edit';edit.textContent=english?'Edit event':'Редагувати подію';
+    edit.addEventListener('click',()=>{
+      const labelTranslations={'Прем’єра у кіно':'Theatrical release','Прем’єра серіалу':'Series premiere','Прем’єра японського телеефіру':'Japanese TV premiere','Прем’єра аніме · день не оголошено':'Anime premiere · date TBA'};
+      const platformTranslations={'Кінотеатри України':'Ukrainian cinemas','Netflix · регіон не уточнено':'Netflix · region not specified','Netflix · світовий реліз':'Netflix · worldwide release','Netflix':'Netflix','TBS · Японія':'TBS · Japan','Японія':'Japan'};
+      releaseForm.dataset.editId=entry.id;releaseForm.elements.titleId.value=entry.titleId;releaseForm.elements.eventLabel.value=entry.eventLabel;releaseForm.elements.eventLabelEn.value=entry.eventLabelEn||labelTranslations[entry.eventLabel]||'';releaseForm.elements.date.value=entry.date||'';releaseForm.elements.month.value=entry.month||'';releaseForm.elements.market.value=entry.market;releaseForm.elements.platform.value=entry.platform;releaseForm.elements.platformEn.value=entry.platformEn||platformTranslations[entry.platform]||'';releaseForm.elements.sourceUrl.value=entry.sourceUrl;releaseForm.querySelector('button[type=submit]').textContent=english?'Save event':'Зберегти подію';releaseForm.scrollIntoView({behavior:'smooth',block:'center'});
+    });
+    const remove=document.createElement('button');remove.type='button';remove.className='cancel-edit';remove.textContent=english?'Delete':'Видалити';
+    remove.addEventListener('click',async()=>{if(!confirm(english?'Delete this calendar event?':'Видалити цю подію з календаря?'))return;try{await api(`/api/manage/releases/${encodeURIComponent(entry.id)}`,{method:'DELETE'});await loadManagedReleases();}catch(error){statusLine.textContent=error.message;}});
+    row.append(title,date,market,edit,remove);host.append(row);
+  }
 }
+document.addEventListener('cinemarate:language',()=>loadManagedReleases().catch(error=>{statusLine.textContent=error.message;}));
 
 loadAdmin();
