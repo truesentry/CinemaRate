@@ -774,6 +774,12 @@ main .admin-role-form select,
   background-position:right 7px center;
   background-size:12px;
 }
+.top-poster.has-cover-image,
+.watchlist-poster.has-cover-image {
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+}
 main form,
 main label,
 main .manager-section,
@@ -785,4 +791,44 @@ main .trailer-editor { min-width:0; }
 }
 @media(max-width:380px) {
   .header .language-switch select { width:42px; min-width:42px; padding-left:4px; padding-right:16px; font-size:9px; }
+}
+
+/* Refine shared media rows and keyboard focus across standalone pages. */
+.top-row,
+.watchlist-row {
+  border-radius:9px;
+  background:linear-gradient(110deg,#1b1b1e,#171719);
+  box-shadow:0 5px 18px #0002;
+}
+.top-poster,
+.watchlist-poster {
+  border-radius:5px;
+  background-repeat:no-repeat;
+  background-position:center;
+  background-size:cover;
+}
+.top-row:focus-within,
+.watchlist-row:focus-within {
+  border-color:#d8ff5480;
+  box-shadow:0 0 0 2px #d8ff5418;
+}
+.top-watchlist-button,
+.watchlist-remove-button {
+  min-height:36px;
+  border-radius:7px;
+}
+.top-row a:focus-visible,
+.watchlist-row a:focus-visible,
+.release-calendar button:focus-visible,
+.profile-tabs button:focus-visible,
+.header button:focus-visible,
+.header a:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:3px;
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .top-row,
+  .watchlist-row { transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease; }
+  .top-row:hover,
+  .watchlist-row:hover { transform:translateY(-1px); box-shadow:0 9px 24px #0003; }
 }

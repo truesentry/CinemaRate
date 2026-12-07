@@ -11,7 +11,11 @@
       $('#watchlist-items').replaceChildren(...items.map(entry => {
         const title = entry.title;
         const row = document.createElement('article'); row.className = 'watchlist-row';
-        const art = document.createElement('div'); art.className = `watchlist-poster palette-${title.palette}`;
+        const art = document.createElement('div'); art.className = `watchlist-poster palette-${title.palette}`; art.setAttribute('aria-hidden', 'true');
+        if (typeof title.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(title.posterUrl)) {
+          art.style.backgroundImage = `linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${title.posterUrl}")`;
+          art.classList.add('has-cover-image');
+        }
         const posterTitle = document.createElement('span'); posterTitle.textContent = title.title; art.append(posterTitle);
         const link = document.createElement('a'); link.className = 'watchlist-title-link'; link.href = `title.html?item=${encodeURIComponent(title.id)}`;
         const name = document.createElement('strong'); name.textContent = localeKey()==='en'?title.title:title.ukTitle;

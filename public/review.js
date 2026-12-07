@@ -29,17 +29,33 @@ function currentKyivDate() {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 function updateReleaseAvailability() {
-  const title = CinemaCatalog.find(item => item.type === control('type').value && [item.title, item.ukTitle].some(value => value.trim().toLocaleLowerCase('uk') === control('title').value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk')));
+  const query = control('title').value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk');
+  const title = CinemaCatalog.find(item => item.type === control('type').value && [item.title, item.ukTitle].some(value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk') === query));
   const notice = document.querySelector('#review-release-notice');
+  const copy = document.querySelector('#review-release-copy');
+  if (query && !title) {
+    notice.hidden = false;
+    copy.textContent = window.CinemaI18n?.language === 'en'
+      ? 'Choose a title from the CinemaRate catalog. Reviews are available for catalog titles only.'
+      : 'Оберіть тайтл із каталогу CinemaRate. Відгуки доступні лише для тайтлів із каталогу.';
+    submit.disabled = true;
+    return;
+  }
+  if (!title) {
+    notice.hidden = true;
+    submit.disabled = pending;
+    return;
+  }
   const year = Number(currentKyivDate().slice(0, 4));
   const dates = title ? (window.CinemaReleases || []).filter(event => event.titleId === title.id && /^\d{4}-\d{2}-\d{2}$/.test(event.date || '')).map(event => event.date).sort() : [];
   const releaseDate = dates[0] || null;
   const released = title && (title.year < year || Boolean(releaseDate && releaseDate <= currentKyivDate()));
-  if (title && !released) {
+  if (!released) {
     notice.hidden = false;
-    document.querySelector('#review-release-copy').textContent = releaseDate
-      ? `Залишити оцінку та відгук можна буде після прем’єри — ${new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:'long',year:'numeric'}).format(new Date(`${releaseDate}T12:00:00`))}.`
-      : 'Додай точну дату прем’єри в календарі, щоб відкрити оцінювання після виходу.';
+    const english = window.CinemaI18n?.language === 'en';
+    copy.textContent = releaseDate
+      ? `${english ? 'Ratings and reviews open after the premiere — ' : 'Залишити оцінку та відгук можна буде після прем’єри — '}${new Intl.DateTimeFormat(window.CinemaI18n?.locale || 'uk-UA',{day:'numeric',month:'long',year:'numeric'}).format(new Date(`${releaseDate}T12:00:00`))}.`
+      : english ? 'Ratings and reviews open after the title is released. Add its exact premiere date to the release calendar.' : 'Оцінювання відкриється після виходу тайтлу. Додай точну дату прем’єри в календар.';
     submit.disabled = true;
   } else {
     notice.hidden = true;
@@ -120,6 +136,7 @@ document.querySelector('#cancel-review').addEventListener('click', () => {
 });
 document.querySelector('#another-review').addEventListener('click', () => { location.assign('index.html#popular'); });
 document.querySelector('#retry-review').addEventListener('click', load);
+document.addEventListener('cinemarate:language', updateReleaseAvailability);
 window.addEventListener('beforeunload', event => { if (dirty() || pending) { event.preventDefault(); event.returnValue = ''; } });
 window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
 load();

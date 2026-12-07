@@ -25,7 +25,11 @@
     $('#top-list').replaceChildren(...ranked.map(({ title, rating }, index) => {
       const row = document.createElement('article'); row.className = 'top-row';
       const rank = document.createElement('strong'); rank.className = 'top-rank'; rank.textContent = String(index + 1).padStart(2, '0');
-      const art = document.createElement('div'); art.className = `top-poster palette-${title.palette}`;
+      const art = document.createElement('div'); art.className = `top-poster palette-${title.palette}`; art.setAttribute('aria-hidden', 'true');
+      if (typeof title.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(title.posterUrl)) {
+        art.style.backgroundImage = `linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${title.posterUrl}")`;
+        art.classList.add('has-cover-image');
+      }
       const posterTitle = document.createElement('span'); posterTitle.textContent = title.title; art.append(posterTitle);
       const link = document.createElement('a'); link.className = 'top-title-link'; link.href = `title.html?item=${encodeURIComponent(title.id)}`;
       const name = document.createElement('strong'); name.textContent = title.ukTitle;
