@@ -10,20 +10,37 @@
   let reminderIds = new Set();
   let reminderLoad;
   function getReminderState() {
-    if (!reminderLoad) reminderLoad = fetch('/api/auth/me').then(response => response.json()).then(({ user }) => {
+    if (!reminderLoad) reminderLoad = fetch('/api/auth/me').then(response => {
+      if (!response.ok) throw new Error('auth');
+      return response.json();
+    }).then(({ user }) => {
       if (!user) return false;
       return fetch('/api/notifications/subscriptions').then(response => response.ok ? response.json() : { eventIds: [] }).then(data => { reminderIds = new Set(data.eventIds || []); return true; });
     }).catch(() => false);
     return reminderLoad;
   }
+  const localeKey=()=>window.CinemaI18n?.language==='en'?'en':'uk';
+  const copy = {
+    reminder: {uk:'Нагадати про реліз',en:'Remind me about this release'},
+    removeReminder: {uk:'Не нагадувати',en:'Remove reminder'},
+    retry: {uk:'Спробувати ще раз',en:'Try again'},
+    reminderError: {uk:'Не вдалося змінити нагадування.',en:'Could not update the reminder.'},
+    exportEmpty: {uk:'У цьому місяці немає релізів із точною датою для експорту.',en:'There are no exact release dates to export this month.'},
+    upcomingEmpty: {uk:'Майбутніх релізів за поточними фільтрами не знайдено.',en:'No upcoming releases match the current filters.'},
+    upcomingMonthOnly: {uk:'Найближчий реліз має лише місяць без точної дати.',en:'The nearest release has a month but no exact date yet.'},
+    nextRelease: {uk:'Найближчий реліз',en:'Next release'},
+    export: {uk:'Експорт .ics',en:'Export .ics'}
+  };
+  const localized = key => copy[key][localeKey()];
+  const reminderLabel = subscribed => localized(subscribed?'removeReminder':'reminder');
   function reminderButton(event) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'release-reminder-button';
-    button.textContent = 'Нагадати про реліз';
+    button.textContent = reminderLabel(false);
     button.setAttribute('aria-pressed', 'false');
     getReminderState().then(signedIn => {
-      if (signedIn && reminderIds.has(event.id)) { button.textContent = 'Не нагадувати'; button.setAttribute('aria-pressed', 'true'); }
+      if (signedIn && reminderIds.has(event.id)) { button.textContent = reminderLabel(true); button.setAttribute('aria-pressed', 'true'); }
     });
     button.addEventListener('click', async () => {
       button.disabled = true;
@@ -33,11 +50,11 @@
         const subscribed = reminderIds.has(event.id);
         const response = await fetch(`/api/notifications/subscriptions/${encodeURIComponent(event.id)}`, { method: subscribed ? 'DELETE' : 'PUT' });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.message || 'Не вдалося змінити нагадування.');
+        if (!response.ok) throw new Error(result.message || localized('reminderError'));
         if (result.subscribed) reminderIds.add(event.id); else reminderIds.delete(event.id);
-        button.textContent = result.subscribed ? 'Не нагадувати' : 'Нагадати про реліз';
+        button.textContent = reminderLabel(result.subscribed);
         button.setAttribute('aria-pressed', String(result.subscribed));
-      } catch (error) { button.title = error.message; button.textContent = 'Спробувати ще раз'; }
+      } catch (error) { button.title = error.message; button.textContent = localized('retry'); }
       finally { button.disabled = false; }
     });
     return button;
@@ -80,7 +97,6 @@
 
   const typeNames = { movie: { uk:'Фільм', en:'Movie' }, series: { uk:'Серіал', en:'TV series' }, anime: { uk:'Аніме', en:'Anime' } };
   const eventLabels = { 'Прем’єра у кіно':{uk:'Прем’єра у кіно',en:'Theatrical release'}, 'Прем’єра серіалу':{uk:'Прем’єра серіалу',en:'Series premiere'}, 'Прем’єра японського телеефіру':{uk:'Прем’єра японського телеефіру',en:'Japanese TV premiere'}, 'Прем’єра аніме · день не оголошено':{uk:'Прем’єра аніме · день не оголошено',en:'Anime premiere · date TBA'} };
-  const localeKey=()=>window.CinemaI18n?.language==='en'?'en':'uk';
   const displayTitle=title=>localeKey()==='en'?title.title:title.ukTitle;
   const dateFor = iso => {
     const [y, m, d] = iso.split('-').map(Number);
@@ -97,7 +113,7 @@
   const exactInMonth = key => filteredEvents().filter(event => event.date?.startsWith(key));
   const undatedInMonth = key => filteredEvents().filter(event => event.month === key);
 
-  function eventCard(event, monthOnly = false) {
+  function eventCard(event, monthOnly = false, showMonthTiming = true) {
     const title = titles.get(event.titleId);
     const article = document.createElement('article');
     article.className = `release-event-card release-event-${event.type}`;
@@ -115,7 +131,7 @@
     platform.textContent = event.platform;
     const details = document.createElement('div');
     details.className = 'release-event-links';
-    if (monthOnly) {
+    if (monthOnly && showMonthTiming) {
       const timing = document.createElement('span');
       const [eventYear, eventMonth] = event.month.split('-').map(Number);
       timing.textContent = `${monthFormat.format(new Date(Date.UTC(eventYear, eventMonth - 1, 1)))} · ${localeKey()==='en'?'date TBA':'день не оголошено'}`;
@@ -159,16 +175,33 @@
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const cellCount = Math.ceil((leadingCells + daysInMonth) / 7) * 7;
     const monthEvents = exactInMonth(key);
+    const monthOnlyEvents = undatedInMonth(key);
     $('#release-month-label').textContent = monthFormat.format(new Date(Date.UTC(year, month - 1, 15)));
-    $('#release-status').textContent = localeKey()==='en'?`${monthEvents.length} ${monthEvents.length===1?'release':'releases'} this month.`:`У цьому місяці ${monthEvents.length} ${monthEvents.length === 1 ? 'реліз' : monthEvents.length > 1 && monthEvents.length < 5 ? 'релізи' : 'релізів'}.`;
+    const totalMonthEvents=monthEvents.length+monthOnlyEvents.length;
+    $('#release-status').textContent = localeKey()==='en'
+      ? `${totalMonthEvents} ${totalMonthEvents===1?'release':'releases'} this month (${monthEvents.length} exact date${monthEvents.length===1?'':'s'}${monthOnlyEvents.length?`, ${monthOnlyEvents.length} date${monthOnlyEvents.length===1?'':'s'} TBA`:''}).`
+      : `У цьому місяці ${totalMonthEvents} ${totalMonthEvents === 1 ? 'реліз' : totalMonthEvents > 1 && totalMonthEvents < 5 ? 'релізи' : 'релізів'}${monthOnlyEvents.length ? ` · ${monthOnlyEvents.length} без точної дати` : ''}.`;
     const cells = [];
     const listHost=$('#release-list');
     listHost.replaceChildren();
-    for(const event of [...monthEvents].sort((a,b)=>a.date.localeCompare(b.date)||displayTitle(titles.get(a.titleId)).localeCompare(displayTitle(titles.get(b.titleId)),localeKey()))){
-      const row=eventCard(event);row.classList.add('release-list-item');
-      const dateLabel=document.createElement('time');dateLabel.dateTime=event.date;dateLabel.textContent=longDateFormat.format(dateFor(event.date));row.prepend(dateLabel);listHost.append(row);
+    const listEvents=[...monthEvents.map(event=>({event,monthOnly:false,sortDate:event.date})),...monthOnlyEvents.map(event=>({event,monthOnly:true,sortDate:`${event.month}-01`}))]
+      .sort((a,b)=>a.sortDate.localeCompare(b.sortDate)||displayTitle(titles.get(a.event.titleId)).localeCompare(displayTitle(titles.get(b.event.titleId)),localeKey()));
+    for(const {event,monthOnly} of listEvents){
+      const row=eventCard(event,monthOnly,false);row.classList.add('release-list-item');
+      const dateLabel=document.createElement('time');
+      dateLabel.dateTime=monthOnly?event.month:event.date;
+      dateLabel.textContent=monthOnly
+        ? `${monthFormat.format(new Date(Date.UTC(year,month-1,1)))} · ${localeKey()==='en'?'date TBA':'день не оголошено'}`
+        : longDateFormat.format(dateFor(event.date));
+      row.prepend(dateLabel);listHost.append(row);
     }
     grid.hidden=viewMode==='list';listHost.hidden=viewMode!=='list';
+    const exportButton=$('#release-export');
+    exportButton.disabled=monthEvents.length===0;
+    exportButton.title=monthEvents.length===0?localized('exportEmpty'):'';
+    exportButton.setAttribute('aria-label',localeKey()==='en'?'Export exact release dates for this month as an iCalendar file':'Експортувати точні дати релізів цього місяця у файл календаря');
+    $('#release-next-event').textContent=localized('nextRelease');
+    exportButton.textContent=localized('export');
 
     for (let index = 0; index < cellCount; index += 1) {
       const dayNumber = index - leadingCells + 1;
@@ -178,8 +211,11 @@
       const dayEvents = inMonth ? monthEvents.filter(event => event.date === iso) : [];
       const button = document.createElement('button');
       button.type = 'button';
+      button.dataset.date=iso;
+      button.tabIndex=iso===selectedDate?0:-1;
       button.className = `release-day${inMonth ? '' : ' is-outside'}${iso === selectedDate ? ' is-selected' : ''}${iso === today ? ' is-today' : ''}${dayEvents.length ? ' has-releases' : ''}`;
       button.setAttribute('aria-pressed', String(iso === selectedDate));
+      button.setAttribute('aria-selected',String(iso===selectedDate));
       if (iso === today) button.setAttribute('aria-current', 'date');
       const names = dayEvents.map(event => displayTitle(titles.get(event.titleId)));
       button.setAttribute('aria-label', `${longDateFormat.format(date)}${names.length ? localeKey()==='en'?`. Releases: ${names.join(', ')}`:`. Релізи: ${names.join(', ')}` : localeKey()==='en'?'. No releases.':'. Без релізів.'}`);
@@ -193,7 +229,7 @@
         dayEvents.slice(0, 2).forEach(event => {
           const mark = document.createElement('span');
           mark.className = `release-day-mark mark-${event.type}`;
-          mark.textContent = titles.get(event.titleId).ukTitle;
+          mark.textContent = displayTitle(titles.get(event.titleId));
           marks.append(mark);
         });
         if (dayEvents.length > 2) {
@@ -211,11 +247,65 @@
         }
         selectedDate = iso;
         render();
+        grid.querySelector(`[data-date="${selectedDate}"]`)?.focus();
       });
-      cells.push(button);
+      const cell=document.createElement('div');
+      cell.className='release-gridcell';
+      cell.setAttribute('role','gridcell');
+      cell.setAttribute('aria-selected',String(iso===selectedDate));
+      cell.append(button);
+      cells.push(cell);
     }
-    grid.replaceChildren(...cells);
+    const rows=[];
+    for(let index=0;index<cells.length;index+=7){
+      const row=document.createElement('div');row.className='release-grid-row';row.setAttribute('role','row');
+      row.append(...cells.slice(index,index+7));rows.push(row);
+    }
+    grid.replaceChildren(...rows);
     renderDetails();
+  }
+
+  function shiftMonth(delta) {
+    const selectedDay=Number(selectedDate.slice(-2));
+    const target=new Date(Date.UTC(year,month-1+delta,1));
+    year=target.getUTCFullYear();month=target.getUTCMonth()+1;
+    const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
+    selectedDate=`${monthKey(year,month)}-${String(Math.min(selectedDay,lastDay)).padStart(2,'0')}`;
+    render();
+  }
+
+  function escapeIcs(value) {
+    return String(value||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
+  }
+
+  const utf8Encoder=new TextEncoder();
+  function foldIcsLine(line) {
+    let result='';let segment='';let bytes=0;
+    for(const character of line){
+      const size=utf8Encoder.encode(character).length;
+      if(bytes+size>75){result+=`${segment}\r\n `;segment=character;bytes=1+size;}
+      else{segment+=character;bytes+=size;}
+    }
+    return result+segment;
+  }
+
+  function exportMonth() {
+    const monthEvents=exactInMonth(monthKey(year,month));
+    if(!monthEvents.length){$('#release-status').textContent=localized('exportEmpty');return;}
+    const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//CinemaRate//Release Calendar//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
+    for(const event of monthEvents){
+      const title=titles.get(event.titleId);
+      const nextDay=new Date(dateFor(event.date).getTime()+86400000).toISOString().slice(0,10).replace(/-/g,'');
+      const label=(eventLabels[event.eventLabel]||{uk:event.eventLabel,en:event.eventLabel})[localeKey()];
+      lines.push('BEGIN:VEVENT',`UID:${escapeIcs(event.id)}@cinemarate`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${event.date.replace(/-/g,'')}`,`DTEND;VALUE=DATE:${nextDay}`,`SUMMARY:${escapeIcs(displayTitle(title))}`,`DESCRIPTION:${escapeIcs(`${label} · ${event.platform}`)}`,`URL:${escapeIcs(event.sourceUrl)}`,'END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    const blob=new Blob([lines.map(foldIcsLine).join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');link.href=url;link.download=`cinemarate-${monthKey(year,month)}.ics`;link.hidden=true;document.body.append(link);link.click();link.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    $('#release-status').textContent=localeKey()==='en'?'Calendar file downloaded.':'Файл календаря завантажено.';
   }
 
   function render() {
@@ -226,20 +316,16 @@
   document.addEventListener('cinemarate:language',event=>{
     monthFormat=new Intl.DateTimeFormat(event.detail?.locale||'uk-UA',{month:'long',year:'numeric',timeZone:'UTC'});
     longDateFormat=new Intl.DateTimeFormat(event.detail?.locale||'uk-UA',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+    titleQuery=$('#release-search').value.trim().toLocaleLowerCase(localeKey()==='en'?'en':'uk');
     render();
   });
+  window.addEventListener('cinemarate:user',()=>{reminderLoad=undefined;reminderIds=new Set();render();});
 
   $('#release-previous').addEventListener('click', () => {
-    month -= 1;
-    if (month < 1) { month = 12; year -= 1; }
-    selectedDate = `${monthKey(year, month)}-01`;
-    render();
+    shiftMonth(-1);
   });
   $('#release-next').addEventListener('click', () => {
-    month += 1;
-    if (month > 12) { month = 1; year += 1; }
-    selectedDate = `${monthKey(year, month)}-01`;
-    render();
+    shiftMonth(1);
   });
   $('#release-today').addEventListener('click', () => {
     year = Number(today.slice(0, 4)); month = Number(today.slice(5, 7)); selectedDate = today; render();
@@ -248,8 +334,29 @@
     activeType = button.dataset.releaseType;
     render();
   }));
-  $('#release-search').addEventListener('input',event=>{titleQuery=event.target.value.trim().toLocaleLowerCase('uk');render();});
+  $('#release-search').addEventListener('input',event=>{titleQuery=event.target.value.trim().toLocaleLowerCase(localeKey()==='en'?'en':'uk');render();});
   $('#release-market').addEventListener('change',event=>{activeMarket=event.target.value;render();});
   document.querySelectorAll('[data-release-view]').forEach(button=>button.addEventListener('click',()=>{viewMode=button.dataset.releaseView;render();}));
+  $('#release-next-event').addEventListener('click',()=>{
+    const upcoming=filteredEvents().filter(event=>event.date&&event.date>=today).sort((a,b)=>a.date.localeCompare(b.date));
+    const next=upcoming[0];
+    if(next){year=Number(next.date.slice(0,4));month=Number(next.date.slice(5,7));selectedDate=next.date;render();return;}
+    const currentMonth=monthKey(Number(today.slice(0,4)),Number(today.slice(5,7)));
+    const undated=filteredEvents().filter(event=>event.month&&event.month>=currentMonth).sort((a,b)=>a.month.localeCompare(b.month))[0];
+    if(undated){year=Number(undated.month.slice(0,4));month=Number(undated.month.slice(5,7));selectedDate=`${undated.month}-01`;render();$('#release-status').textContent=localized('upcomingMonthOnly');return;}
+    $('#release-status').textContent=localized('upcomingEmpty');
+  });
+  $('#release-export').addEventListener('click',exportMonth);
+  grid.addEventListener('keydown',event=>{
+    const cell=event.target.closest('.release-day');
+    if(!cell)return;
+    const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];
+    if(!delta)return;
+    event.preventDefault();
+    const date=new Date(dateFor(cell.dataset.date).getTime()+delta*86400000);
+    selectedDate=`${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,'0')}-${String(date.getUTCDate()).padStart(2,'0')}`;
+    year=date.getUTCFullYear();month=date.getUTCMonth()+1;render();
+    grid.querySelector(`[data-date="${selectedDate}"]`)?.focus();
+  });
   render();
 })();
