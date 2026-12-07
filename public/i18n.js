@@ -275,6 +275,19 @@
     'Збережені тайтли':'Saved titles',
     'Тайтл не знайдено':'Title not found'
   });
+  Object.assign(words,{
+    'Так, вийти':'Yes, sign out',
+    'Вже маєте акаунт?':'Do you already have an account?',
+    'Мій кінощоденник':'My movie diary',
+    'Керування CinemaRate':'CinemaRate administration',
+    'Позначити всі прочитаними':'Mark every notification as read',
+    'Вибір типу':'Type selection',
+    'Пошук':'Search titles',
+    'Вигляд календаря':'Calendar view',
+    'Дні місяця':'Days of the month',
+    'Фільтр за типом тайтлу':'Filter by title type',
+    'Релізи вибраного дня':'Releases on selected day'
+  });
   const keyed={
     watchlistAdded:'Тайтл додано до списку перегляду.',watchlistRemoved:'Тайтл прибрано зі списку перегляду.',language:'Мова',accountMenu:'Меню акаунта',profile:'Мій профіль',watchlist:'Мій список перегляду',ratings:'Мої оцінки',reviews:'Мої відгуки',settings:'Налаштування акаунта',management:'Керування',signIn:'Увійти',signOut:'Вийти',joined:'У CinemaRate з',accountLabel:'АКАУНТ CINEMARATE',logoutTitle:'Вийти з акаунта?',logoutQuestion:'Ви впевнені, що хочете вийти з акаунта?',staySignedIn:'Ні, залишитися',confirmSignOut:'Так, вийти',logoutFailed:'Не вдалося вийти. Спробуйте ще раз.'
   };
@@ -283,32 +296,66 @@
   const originalAttributes=new WeakMap();
   const renderedAttributes=new WeakMap();
   const englishToUkrainian={};
-  for(const [uk,en] of Object.entries(words))if(uk!==en&&!englishToUkrainian[en])englishToUkrainian[en]=uk;
-  Object.assign(englishToUkrainian,{'Watchlist':'Список перегляду','My Watchlist':'Мій список перегляду','WATCHLIST':'СПИСОК ПЕРЕГЛЯДУ','Loading your Watchlist…':'Завантажуємо список перегляду…','Watchlist — CinemaRate':'Список перегляду — CinemaRate','Open Watchlist':'Відкрити список перегляду'});
+  const englishCounts=Object.values(words).reduce((counts,value)=>{counts[value]=(counts[value]||0)+1;return counts;},{});
+  for(const [uk,en] of Object.entries(words))if(uk!==en&&englishCounts[en]===1)englishToUkrainian[en]=uk;
+  Object.assign(englishToUkrainian,{
+    'Watchlist':'Список перегляду','My Watchlist':'Мій список перегляду','WATCHLIST':'СПИСОК ПЕРЕГЛЯДУ','Loading your Watchlist…':'Завантажуємо список перегляду…','Watchlist — CinemaRate':'Список перегляду — CinemaRate','Open Watchlist':'Відкрити список перегляду',
+    'Sign out':'Вийти','Yes, sign out':'Так, вийти','My profile':'Мій профіль','Manage CinemaRate':'Керування','CinemaRate administration':'Керування CinemaRate','Mark all as read':'Прочитати всі','Mark every notification as read':'Позначити всі прочитаними','Choose a type':'Оберіть тип','Type selection':'Вибір типу','Search':'Шукати','Search titles':'Пошук','releases':'релізи','Already have an account?':'Уже маєш акаунт?','Do you already have an account?':'Вже маєте акаунт?','Action':'Бойовик'
+  });
+  Object.assign(englishToUkrainian,{
+    'Release calendar':'Календар прем’єр','Edit':'Редагувати','TV series':'Серіал','Access denied':'Доступ заборонено','All':'Усі',
+    'Search titles':'Пошук тайтла','Dates from official announcements':'Дати з офіційних анонсів','Hide':'Приховати','Stills':'Кадри з фільму',
+    'Check the highlighted fields.':'Перевірте позначені поля.','Loading reviews…':'Завантажуємо відгуки…',
+    'Could not connect to the server. Please try again.':'Не вдалося зв’язатися із сервером. Спробуйте ще раз.',
+    'Add to Watchlist':'Додати до списку перегляду','Sign in →':'Увійти →','Only an administrator can manage roles.':'Керування ролями доступне лише адміністратору.',
+    'Title name':'Назва тайтла','Choose a title':'Оберіть тайтл','Enter a valid new email address.':'Вкажіть коректну нову адресу електронної пошти.',
+    'Profile photo saved.':'Аватар збережено.','Title added to your Watchlist.':'Тайтл додано до списку перегляду.',
+    'Title removed from your Watchlist.':'Тайтл прибрано зі списку перегляду.',
+    'Password changed. Sign in with your new password.':'Пароль змінено. Увійдіть із новим паролем.',
+    'Calendar view':'Вигляд календаря','Days of the month':'Дні місяця','Filter by title type':'Фільтр за типом тайтлу','Releases on selected day':'Релізи вибраного дня'
+  });
   const validLanguage=value=>value==='en'?'en':'uk';
   let language='uk';
   try{language=validLanguage(localStorage.getItem('cinemarate-language')||'uk');}catch{}
+  const pageLanguage=validLanguage(document.documentElement.getAttribute('lang')||'uk');
+  const hasOwn=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
+  function sourceLanguage(value,fallback=pageLanguage){
+    const text=String(value||'').trim();
+    const hasUkrainian=hasOwn(words,text);
+    const hasEnglish=hasOwn(englishToUkrainian,text);
+    if(hasUkrainian&&!hasEnglish)return 'uk';
+    if(hasEnglish&&!hasUkrainian)return 'en';
+    if(hasUkrainian&&hasEnglish)return fallback;
+    if(/[А-Яа-яІіЇїЄєҐґ]/.test(text))return 'uk';
+    if(/[A-Za-z]/.test(text))return 'en';
+    return fallback;
+  }
+  function translateFromSource(value,source){
+    const text=String(value||'').trim();
+    const translated=source==='uk'
+      ?(language==='en'?words[text]:text)
+      :(language==='uk'?englishToUkrainian[text]:text);
+    return translated?String(value).replace(text,translated):value;
+  }
   function translateText(node){
     const current=node.nodeValue;
-    if(!originalText.has(node))originalText.set(node,current);
-    else if(renderedText.has(node)&&current!==renderedText.get(node))originalText.set(node,current);
-    const original=originalText.get(node);const trimmed=original.trim();if(!trimmed)return;
-    const translated=language==='en'?words[trimmed]:englishToUkrainian[trimmed];
-    const next=translated?original.replace(trimmed,translated):original;
+    if(!originalText.has(node))originalText.set(node,{value:current,source:sourceLanguage(current,pageLanguage)});
+    else if(renderedText.has(node)&&current!==renderedText.get(node))originalText.set(node,{value:current,source:sourceLanguage(current,language)});
+    const original=originalText.get(node);if(!original.value.trim())return;
+    const next=translateFromSource(original.value,original.source);
     renderedText.set(node,next);
     if(node.nodeValue!==next)node.nodeValue=next;
   }
   const attributeNames=['placeholder','aria-label','title','alt'];
   function translateElement(element){
     if(!(element instanceof Element))return;
-    let saved=originalAttributes.get(element);if(!saved){saved={};originalAttributes.set(element,saved);}
+    let saved=originalAttributes.get(element);if(!saved){saved={values:{},sources:{}};originalAttributes.set(element,saved);}
     let rendered=renderedAttributes.get(element);if(!rendered){rendered={};renderedAttributes.set(element,rendered);}
     for(const name of attributeNames){
       if(!element.hasAttribute(name))continue;
       const current=element.getAttribute(name);
-      if(!(name in saved)||(name in rendered&&current!==rendered[name]))saved[name]=current;
-      const original=saved[name];let next=original;
-      const translated=language==='en'?words[original]:englishToUkrainian[original];if(translated)next=translated;
+      if(!(name in saved.values)||(name in rendered&&current!==rendered[name])){saved.values[name]=current;saved.sources[name]=sourceLanguage(current,pageLanguage);}
+      const original=saved.values[name];const next=translateFromSource(original,saved.sources[name]);
       rendered[name]=next;
       if(next!==current)element.setAttribute(name,next);
     }
@@ -341,8 +388,8 @@
   function apply(){
     document.documentElement.lang=language;
     document.documentElement.dataset.language=language;
-    const titleText=document.querySelector('title');if(titleText){if(!titleText.dataset.originalTitle)titleText.dataset.originalTitle=titleText.textContent;const original=titleText.dataset.originalTitle;titleText.textContent=(language==='en'?words[original]:englishToUkrainian[original])||original;}
-    const metaDescription=document.querySelector('meta[name="description"]');if(metaDescription){if(!metaDescription.dataset.originalDescription)metaDescription.dataset.originalDescription=metaDescription.content;const original=metaDescription.dataset.originalDescription;metaDescription.content=(language==='en'?words[original]:englishToUkrainian[original])||original;}
+    const titleText=document.querySelector('title');if(titleText){if(!titleText.dataset.originalTitle)titleText.dataset.originalTitle=titleText.textContent;titleText.textContent=translateFromSource(titleText.dataset.originalTitle,pageLanguage);}
+    const metaDescription=document.querySelector('meta[name="description"]');if(metaDescription){if(!metaDescription.dataset.originalDescription)metaDescription.dataset.originalDescription=metaDescription.content;metaDescription.content=translateFromSource(metaDescription.dataset.originalDescription,pageLanguage);}
     translateTree();
     const selector=document.querySelector('#site-language');if(selector)selector.value=language;
     document.dispatchEvent(new CustomEvent('cinemarate:language',{detail:{language,locale:language==='en'?'en-US':'uk-UA'}}));

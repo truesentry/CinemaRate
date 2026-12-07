@@ -570,13 +570,13 @@ button:not(.rating-choice),a.primary-button,.secondary-button,.cancel-edit { tra
 .header .logout-button,
 .header #admin-link { display:none!important; }
 .header-actions > .header-watchlist { order:1; }
-.header-actions > .header-notification-button { order:2; }
-.header-actions > .language-switch { order:3; }
+.header-actions > .language-switch { order:2; }
+.header-actions > .header-notification-button { order:3; }
 .header-actions > .auth-actions,
 .header-actions > .login,
 .header-actions > #header-account,
 .header-actions > .back-link,
-.header-actions > .account-menu { order:5; }
+.header-actions > .account-menu { order:4; }
 .header .header-watchlist { min-height:38px; padding:8px 11px; border-radius:7px; }
 .header .header-notification-button { width:38px; height:38px; flex-basis:38px; border-radius:50%; }
 .header .account-menu-trigger { min-height:38px; }
@@ -941,3 +941,27 @@ body { font-family:var(--sans); font-size:15px; line-height:1.55; }
 main h1 { font-size:clamp(1.9rem,3.1vw,3rem) !important; }
 main h2 { font-size:clamp(1.4rem,2.1vw,1.95rem) !important; }
 main .hero h1 { font-size:clamp(2.8rem,5.4vw,4.7rem) !important; }
+
+/* Month, week, and day layouts for release dates. */
+.release-view-switch { flex-wrap:wrap; }
+.release-view-switch button { min-width:58px; padding-inline:9px; cursor:pointer; }
+.release-view-switch button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.release-calendar-card.is-week-view .release-grid-row { min-height:126px; }
+.release-calendar-card.is-week-view .release-day { min-height:120px; }
+.release-calendar-card.is-day-view .release-weekdays { display:none; }
+.release-calendar-card.is-day-view .release-grid-row { grid-template-columns:minmax(0,1fr); min-height:210px; }
+.release-calendar-card.is-day-view .release-day { min-height:200px; padding:16px; }
+.release-calendar-card.is-day-view .release-day-number { width:32px; height:32px; font-size:16px; }
+.release-calendar-card.is-day-view .release-day-mark { max-width:440px; padding:8px 10px; font-size:13px; }
+.release-calendar-card.is-day-view .release-day-marks { gap:7px; }
+@media(max-width:700px) {
+  .release-view-switch { width:100%; margin-left:0; }
+  .release-view-switch button { flex:1; }
+  .release-calendar-card.is-week-view .release-grid-row { min-height:76px; }
+  .release-calendar-card.is-week-view .release-day { min-height:72px; padding:5px; }
+  .release-calendar-card.is-week-view { overflow-x:auto; }
+  .release-calendar-card.is-week-view .release-weekdays,
+  .release-calendar-card.is-week-view #release-grid { min-width:560px; }
+  .release-calendar-card.is-day-view .release-grid-row { min-height:170px; }
+  .release-calendar-card.is-day-view .release-day { min-height:160px; padding:12px; }
+}

@@ -91,7 +91,7 @@
   let month = Number(today.slice(5, 7));
   let selectedDate = today;
   let activeType = 'all';
-  let viewMode = 'calendar';
+  let viewMode = 'month';
   let titleQuery = '';
   let activeMarket = 'all';
 
@@ -167,22 +167,37 @@
     const undated = undatedInMonth(key);
     const undatedHost = $('#release-month-only');
     undatedHost.replaceChildren(...undated.map(event => eventCard(event, true)));
-    $('#release-month-only-section').hidden = undated.length === 0;
+    $('#release-month-only-section').hidden = undated.length === 0||viewMode!=='month';
   }
 
   function renderCalendar() {
     const key = monthKey(year, month);
+    const gridMode=viewMode==='list'?'month':viewMode;
+    const selectedDay=dateFor(selectedDate);
+    const weekStart=new Date(selectedDay);
+    weekStart.setUTCDate(weekStart.getUTCDate()-((weekStart.getUTCDay()+6)%7));
     const firstDay = new Date(Date.UTC(year, month - 1, 1));
-    const leadingCells = (firstDay.getUTCDay() + 6) % 7;
+    const leadingCells = gridMode==='month'?(firstDay.getUTCDay() + 6) % 7:0;
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    const cellCount = Math.ceil((leadingCells + daysInMonth) / 7) * 7;
+    const cellCount = gridMode==='week'?7:gridMode==='day'?1:Math.ceil((leadingCells + daysInMonth) / 7) * 7;
     const monthEvents = exactInMonth(key);
     const monthOnlyEvents = undatedInMonth(key);
-    $('#release-month-label').textContent = monthFormat.format(new Date(Date.UTC(year, month - 1, 15)));
+    const weekEnd=new Date(weekStart);weekEnd.setUTCDate(weekEnd.getUTCDate()+6);
+    const shortDateFormat=new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{day:'numeric',month:'short',timeZone:'UTC'});
+    const shortDateWithYear=new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+    const weekTitle=weekStart.getUTCFullYear()===weekEnd.getUTCFullYear()
+      ?`${shortDateFormat.format(weekStart)} – ${shortDateFormat.format(weekEnd)}, ${weekEnd.getUTCFullYear()}`
+      :`${shortDateWithYear.format(weekStart)} – ${shortDateWithYear.format(weekEnd)}`;
+    const periodTitle=gridMode==='day'?longDateFormat.format(selectedDay):gridMode==='week'?weekTitle:monthFormat.format(new Date(Date.UTC(year, month - 1, 15)));
+    $('#release-month-label').textContent=periodTitle;
+    const periodEvents=gridMode==='week'?filteredEvents().filter(event=>event.date&&event.date>=weekStart.toISOString().slice(0,10)&&event.date<=weekEnd.toISOString().slice(0,10)):gridMode==='day'?filteredEvents().filter(event=>event.date===selectedDate):monthEvents;
     const totalMonthEvents=monthEvents.length+monthOnlyEvents.length;
-    $('#release-status').textContent = localeKey()==='en'
-      ? `${totalMonthEvents} ${totalMonthEvents===1?'release':'releases'} this month (${monthEvents.length} exact date${monthEvents.length===1?'':'s'}${monthOnlyEvents.length?`, ${monthOnlyEvents.length} date${monthOnlyEvents.length===1?'':'s'} TBA`:''}).`
-      : `У цьому місяці ${totalMonthEvents} ${totalMonthEvents === 1 ? 'реліз' : totalMonthEvents > 1 && totalMonthEvents < 5 ? 'релізи' : 'релізів'}${monthOnlyEvents.length ? ` · ${monthOnlyEvents.length} без точної дати` : ''}.`;
+    const statusCount=gridMode==='month'?totalMonthEvents:periodEvents.length;
+    const englishCount=statusCount===1?'release':'releases';
+    const lastTwo=statusCount%100;const lastDigit=statusCount%10;
+    const ukrainianCount=lastDigit===1&&lastTwo!==11?'реліз':lastDigit>=2&&lastDigit<=4&&(lastTwo<12||lastTwo>14)?'релізи':'релізів';
+    const periodName=gridMode==='day'?(localeKey()==='en'?'on this day':'цього дня'):gridMode==='week'?(localeKey()==='en'?'this week':'цього тижня'):(localeKey()==='en'?'this month':'цього місяця');
+    $('#release-status').textContent=localeKey()==='en'?`${statusCount} ${englishCount} ${periodName}.`:`${statusCount} ${ukrainianCount} ${periodName}.`;
     const monthOverview=$('#release-month-overview');
     const monthHost=$('#release-month-events');
     const monthOverviewHeading=$('#release-month-overview-heading');
@@ -190,7 +205,7 @@
       const overviewEvents=[...monthEvents.map(event=>({event,date:event.date})),...monthOnlyEvents.map(event=>({event,date:event.month}))]
         .sort((a,b)=>a.date.localeCompare(b.date)||displayTitle(titles.get(a.event.titleId)).localeCompare(displayTitle(titles.get(b.event.titleId)),localeKey()));
       monthOverviewHeading.textContent=localeKey()==='en'?'Releases this month':'Релізи цього місяця';
-      monthOverview.hidden=overviewEvents.length===0;
+      monthOverview.hidden=overviewEvents.length===0||viewMode!=='month';
       monthHost.replaceChildren(...overviewEvents.map(({event})=>{
         const title=titles.get(event.titleId);
         const card=document.createElement('article');card.className=`release-month-item release-month-item-${event.type}`;
@@ -217,6 +232,10 @@
       row.prepend(dateLabel);listHost.append(row);
     }
     grid.hidden=viewMode==='list';listHost.hidden=viewMode!=='list';
+    $('.release-calendar-card').classList.toggle('is-day-view',gridMode==='day');
+    $('.release-calendar-card').classList.toggle('is-week-view',gridMode==='week');
+    $('#release-previous').setAttribute('aria-label',localeKey()==='en'?`Previous ${gridMode}`:`${gridMode==='day'?'Попередній день':gridMode==='week'?'Попередній тиждень':'Попередній місяць'}`);
+    $('#release-next').setAttribute('aria-label',localeKey()==='en'?`Next ${gridMode}`:`${gridMode==='day'?'Наступний день':gridMode==='week'?'Наступний тиждень':'Наступний місяць'}`);
     const exportButton=$('#release-export');
     if(exportButton){
       exportButton.disabled=monthEvents.length===0;
@@ -228,11 +247,10 @@
     if(nextReleaseButton)nextReleaseButton.textContent=localized('nextRelease');
 
     for (let index = 0; index < cellCount; index += 1) {
-      const dayNumber = index - leadingCells + 1;
-      const date = new Date(Date.UTC(year, month - 1, dayNumber));
+      const date=gridMode==='day'?new Date(selectedDay):gridMode==='week'?new Date(Date.UTC(weekStart.getUTCFullYear(),weekStart.getUTCMonth(),weekStart.getUTCDate()+index)):new Date(Date.UTC(year,month-1,index-leadingCells+1));
       const iso = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
-      const inMonth = date.getUTCMonth() === month - 1;
-      const dayEvents = inMonth ? monthEvents.filter(event => event.date === iso) : [];
+      const inMonth = gridMode!=='month'||date.getUTCMonth() === month - 1;
+      const dayEvents = inMonth ? filteredEvents().filter(event=>event.date===iso) : [];
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.date=iso;
@@ -265,10 +283,8 @@
         button.append(marks);
       }
       button.addEventListener('click', () => {
-        if (!inMonth) {
-          year = date.getUTCFullYear();
-          month = date.getUTCMonth() + 1;
-        }
+        year = date.getUTCFullYear();
+        month = date.getUTCMonth() + 1;
         selectedDate = iso;
         render();
         grid.querySelector(`[data-date="${selectedDate}"]`)?.focus();
@@ -296,6 +312,18 @@
     const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
     selectedDate=`${monthKey(year,month)}-${String(Math.min(selectedDay,lastDay)).padStart(2,'0')}`;
     render();
+  }
+
+  function shiftPeriod(delta) {
+    if(viewMode==='day'||viewMode==='week'){
+      const next=dateFor(selectedDate);
+      next.setUTCDate(next.getUTCDate()+delta*(viewMode==='week'?7:1));
+      selectedDate=`${next.getUTCFullYear()}-${String(next.getUTCMonth()+1).padStart(2,'0')}-${String(next.getUTCDate()).padStart(2,'0')}`;
+      year=next.getUTCFullYear();month=next.getUTCMonth()+1;
+      render();
+      return;
+    }
+    shiftMonth(delta);
   }
 
   function escapeIcs(value) {
@@ -346,10 +374,10 @@
   window.addEventListener('cinemarate:user',()=>{reminderLoad=undefined;reminderIds=new Set();render();});
 
   $('#release-previous').addEventListener('click', () => {
-    shiftMonth(-1);
+    shiftPeriod(-1);
   });
   $('#release-next').addEventListener('click', () => {
-    shiftMonth(1);
+    shiftPeriod(1);
   });
   $('#release-today').addEventListener('click', () => {
     year = Number(today.slice(0, 4)); month = Number(today.slice(5, 7)); selectedDate = today; render();
@@ -375,7 +403,9 @@
   grid.addEventListener('keydown',event=>{
     const cell=event.target.closest('.release-day');
     if(!cell)return;
-    const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];
+    const delta=viewMode==='day'
+      ?{ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[event.key]
+      :{ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];
     if(!delta)return;
     event.preventDefault();
     const date=new Date(dateFor(cell.dataset.date).getTime()+delta*86400000);

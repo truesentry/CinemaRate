@@ -23,7 +23,14 @@
   for(const [href,key,fallback] of linkItems){const link=document.createElement('a');link.href=href;link.setAttribute('role','menuitem');link.dataset.i18nKey=key;link.dataset.fallback=fallback;link.textContent=t(key,fallback);linkElements.push(link);popup.append(link);}
   const adminLink=document.createElement('a');adminLink.href='admin.html';adminLink.setAttribute('role','menuitem');adminLink.dataset.i18nKey='management';adminLink.textContent=t('management','Керування');adminLink.hidden=true;popup.append(adminLink);
   const signOut=document.createElement('button');signOut.type='button';signOut.setAttribute('role','menuitem');signOut.className='account-menu-signout';signOut.dataset.i18nKey='signOut';signOut.textContent=t('signOut','Вийти');popup.append(signOut);
-  menu.append(trigger,popup);actions.append(menu);
+  menu.append(trigger,popup);
+  const headerWatchlist=actions.querySelector('.header-watchlist');
+  const notificationPanel=actions.querySelector('.header-notification-panel');
+  const notificationButton=actions.querySelector('.header-notification-button');
+  const languageSwitch=actions.querySelector('.language-switch');
+  const authActions=actions.querySelector('.auth-actions');
+  const standaloneAccount=actions.querySelector('#header-account');
+  actions.append(...[notificationPanel,headerWatchlist,languageSwitch,notificationButton,authActions,standaloneAccount,menu].filter(Boolean));
 
   function setOpen(value){open=value;popup.hidden=!value;trigger.setAttribute('aria-expanded',String(value));menu.classList.toggle('is-open',value);}
   trigger.addEventListener('click',()=>setOpen(!open));
