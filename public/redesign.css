@@ -903,7 +903,8 @@ body { font-family:var(--sans); font-size:15px; line-height:1.55; }
 .release-grid-row { min-height:76px; }
 .release-month-overview { margin-top:14px; padding-top:14px; border-top:1px solid #ffffff13; }
 .release-month-overview[hidden] { display:none!important; }
-.release-month-overview h2 { margin:0 0 9px; color:#d8d7cf; font-size:12px; font-weight:700; }
+.release-month-overview h2 { margin:0 0 9px; color:#d8d7cf; font-size:12px !important; font-weight:700; line-height:1.4 !important; }
+.release-list[hidden] { display:none !important; }
 .release-month-events { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
 .release-month-item { display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 9px; min-width:0; padding:8px 10px; border:1px solid #ffffff10; border-radius:5px; background:#101012; }
 .release-month-item-date { grid-row:span 2; align-self:center; min-width:54px; color:var(--accent); font-size:11px; font-weight:700; }
@@ -915,3 +916,28 @@ body { font-family:var(--sans); font-size:15px; line-height:1.55; }
   .release-month-events { grid-template-columns:1fr; }
   .release-grid-row { min-height:56px; }
 }
+
+/* Rebalance the top bar and keep its controls aligned at common desktop widths. */
+@media(min-width:761px) {
+  .header { grid-template-columns:max-content max-content minmax(240px,1fr) max-content; column-gap:clamp(12px,1.35vw,24px); }
+  .header > .header-search-slot { width:100%; max-width:1080px; justify-self:center; }
+  .header > .header-actions { justify-self:end; }
+  .header-actions { gap:clamp(8px,.9vw,14px); }
+}
+@media(max-width:1180px) and (min-width:761px) {
+  .header { grid-template-columns:max-content max-content minmax(180px,1fr) max-content; column-gap:14px; }
+  .header .header-watchlist > span,.header .account-menu-name,.header .user-name { display:none; }
+  .header .header-actions { gap:9px; }
+}
+@media(max-width:760px) {
+  .header { column-gap:10px; }
+  .header > .header-actions { gap:7px; }
+  .header .header-watchlist { width:40px; min-width:40px; justify-content:center; padding-inline:0; }
+  .header .header-watchlist > span { display:none; }
+  .header .language-switch select { min-width:42px; }
+}
+
+/* Bring headings closer to the same compact scale on each page. */
+main h1 { font-size:clamp(1.9rem,3.1vw,3rem) !important; }
+main h2 { font-size:clamp(1.4rem,2.1vw,1.95rem) !important; }
+main .hero h1 { font-size:clamp(2.8rem,5.4vw,4.7rem) !important; }

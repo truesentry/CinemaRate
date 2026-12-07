@@ -108,7 +108,7 @@
     'Не вдалося зберегти відгук. Спробуйте ще раз.':'Could not save the review. Please try again.','Скасувати незбережені зміни?':'Discard unsaved changes?','Очистити незбережений відгук?':'Clear the unsaved review?',
     'Не вдалося завантажити трейлер.':'Could not load the trailer.','Видалити трейлер цього тайтлу?':'Remove this title’s trailer?','Для одного тайтлу можна додати не більше 12 фото.':'You can add up to 12 photos to one title.',
     'Не вдалося прибрати фото.':'Could not remove the photo.','Не вдалося зберегти відгук.':'Could not save the review.','Немає з’єднання із сервером. Спробуй ще раз.':'Could not connect to the server. Try again.',
-    'Опублікувати оцінку й відгук →':'Submit rating and review →','Не вдалося отримати оцінки.':'Could not load ratings.','Не вдалося оновити Watchlist.':'Could not update the Watchlist.',
+    'Опублікувати оцінку й відгук →':'Submit rating and review →','Не вдалося отримати оцінки.':'Could not load ratings.','Не вдалося оновити список перегляду.':'Could not update the Watchlist.',
     'Сервер недоступний. Відкрийте сайт через npm start.':'Server unavailable. Start the site with npm start.','Не вдалося виконати запит.':'Could not complete the request.',
     'Немає з’єднання із сервером. Спробуйте ще раз.':'Could not connect to the server. Please try again.','Не вдалося завантажити аватар. Спробуйте оновити сторінку або замінити файл.':'Could not load the profile photo. Reload the page or choose another file.',
     'Розкажіть про улюблені жанри та фільми у своєму профілі.':'Share your favorite genres and movies in your profile.','Завантажуємо сповіщення…':'Loading notifications…',
@@ -242,7 +242,7 @@
     'Відкрити мій профіль':'Open my profile','Рекомендовані тайтли':'Recommended titles','Обрати тайтл':'Choose a title','Швидкий перехід до розділів':'Quick links to sections',
     'Трейлер рекомендованого тайтлу':'Featured title trailer','Активні умови пошуку':'Active search filters','Пропозиція створити акаунт':'Create account prompt','Закрити':'Close',
     'you@example.com':'you@example.com','Статистика профілю':'Profile statistics','Розділи профілю':'Profile sections','Попередній перегляд вибраного аватара':'Selected avatar preview',
-    'name@example.com':'name@example.com','Шлях до тайтлу':'Title breadcrumbs','Додати до Watchlist':'Add to Watchlist','Оцінка від 1 до 10':'Rating from 1 to 10'
+    'name@example.com':'name@example.com','Шлях до тайтлу':'Title breadcrumbs','Додати до списку перегляду':'Add to Watchlist','Оцінка від 1 до 10':'Rating from 1 to 10'
   });
   Object.assign(words, {
     'CinemaRate — твоя думка має значення':'CinemaRate — your opinion matters',

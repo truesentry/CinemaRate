@@ -35,11 +35,14 @@
     event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;items[next].focus();
   });
   popup.addEventListener('click',event=>{if(event.target.closest('a'))setOpen(false);});
-  document.addEventListener('cinemarate:language',()=>{
+  function refreshLabels(){
     linkElements.forEach(link=>link.textContent=t(link.dataset.i18nKey,link.dataset.fallback));
     adminLink.textContent=t('management','Керування');signOut.textContent=t('signOut','Вийти');
     popup.setAttribute('aria-label',t('accountMenu','Меню акаунта'));
-  });
+    trigger.setAttribute('aria-label',window.CinemaI18n?.language==='en'?'Open profile menu':'Відкрити меню профілю');
+  }
+  refreshLabels();
+  document.addEventListener('cinemarate:language',refreshLabels);
 
   function ensureLogoutConfirmation(){
     if(window.confirmCinemaLogout)return;

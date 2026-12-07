@@ -185,20 +185,23 @@
       : `У цьому місяці ${totalMonthEvents} ${totalMonthEvents === 1 ? 'реліз' : totalMonthEvents > 1 && totalMonthEvents < 5 ? 'релізи' : 'релізів'}${monthOnlyEvents.length ? ` · ${monthOnlyEvents.length} без точної дати` : ''}.`;
     const monthOverview=$('#release-month-overview');
     const monthHost=$('#release-month-events');
-    const overviewEvents=[...monthEvents.map(event=>({event,date:event.date})),...monthOnlyEvents.map(event=>({event,date:event.month}))]
-      .sort((a,b)=>a.date.localeCompare(b.date)||displayTitle(titles.get(a.event.titleId)).localeCompare(displayTitle(titles.get(b.event.titleId)),localeKey()));
-    $('#release-month-overview-heading').textContent=localeKey()==='en'?'Releases this month':'Релізи цього місяця';
-    monthOverview.hidden=overviewEvents.length===0;
-    monthHost.replaceChildren(...overviewEvents.map(({event})=>{
-      const title=titles.get(event.titleId);
-      const card=document.createElement('article');card.className=`release-month-item release-month-item-${event.type}`;
-      const date=document.createElement('time');date.className='release-month-item-date';date.dateTime=event.date||event.month;
-      if(event.date)date.textContent=new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{day:'numeric',month:'short',timeZone:'UTC'}).format(dateFor(event.date));
-      else{const [eventYear,eventMonth]=event.month.split('-').map(Number);date.textContent=`${monthFormat.format(new Date(Date.UTC(eventYear,eventMonth-1,1)))} · ${localeKey()==='en'?'date TBA':'день не оголошено'}`;}
-      const link=document.createElement('a');link.className='release-month-item-title';link.href=`title.html?item=${encodeURIComponent(title.id)}`;link.textContent=displayTitle(title);
-      const kind=document.createElement('span');kind.className='release-month-item-kind';kind.textContent=`${typeNames[event.type][localeKey()]} · ${displayEventLabel(event)}`;
-      card.append(date,link,kind);return card;
-    }));
+    const monthOverviewHeading=$('#release-month-overview-heading');
+    if(monthOverview&&monthHost&&monthOverviewHeading){
+      const overviewEvents=[...monthEvents.map(event=>({event,date:event.date})),...monthOnlyEvents.map(event=>({event,date:event.month}))]
+        .sort((a,b)=>a.date.localeCompare(b.date)||displayTitle(titles.get(a.event.titleId)).localeCompare(displayTitle(titles.get(b.event.titleId)),localeKey()));
+      monthOverviewHeading.textContent=localeKey()==='en'?'Releases this month':'Релізи цього місяця';
+      monthOverview.hidden=overviewEvents.length===0;
+      monthHost.replaceChildren(...overviewEvents.map(({event})=>{
+        const title=titles.get(event.titleId);
+        const card=document.createElement('article');card.className=`release-month-item release-month-item-${event.type}`;
+        const date=document.createElement('time');date.className='release-month-item-date';date.dateTime=event.date||event.month;
+        if(event.date)date.textContent=new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{day:'numeric',month:'short',timeZone:'UTC'}).format(dateFor(event.date));
+        else{const [eventYear,eventMonth]=event.month.split('-').map(Number);date.textContent=`${monthFormat.format(new Date(Date.UTC(eventYear,eventMonth-1,1)))} · ${localeKey()==='en'?'date TBA':'день не оголошено'}`;}
+        const link=document.createElement('a');link.className='release-month-item-title';link.href=`title.html?item=${encodeURIComponent(title.id)}`;link.textContent=displayTitle(title);
+        const kind=document.createElement('span');kind.className='release-month-item-kind';kind.textContent=`${typeNames[event.type][localeKey()]} · ${displayEventLabel(event)}`;
+        card.append(date,link,kind);return card;
+      }));
+    }
     const cells = [];
     const listHost=$('#release-list');
     listHost.replaceChildren();

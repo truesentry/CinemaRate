@@ -41,7 +41,7 @@
       const wasSaved=savedIds.has(id);
       const response=await fetch(wasSaved?`/api/watchlist/${encodeURIComponent(id)}`:'/api/watchlist',{method:wasSaved?'DELETE':'POST',headers:wasSaved?{}:{'Content-Type':'application/json'},body:wasSaved?undefined:JSON.stringify({titleId:id})});
       const result=await response.json();
-      if(!response.ok){if(response.status===401){location.href='/?auth=login&next=watchlist';return;}throw new Error(result.message||'Не вдалося оновити Watchlist.');}
+      if(!response.ok){if(response.status===401){location.href='/?auth=login&next=watchlist';return;}throw new Error(result.message||'Не вдалося оновити список перегляду.');}
       if(result.saved){const title=(window.CinemaCatalog||[]).find(item=>item.id===id);savedIds.add(id);entries=[{titleId:id,addedAt:new Date().toISOString(),title},...entries.filter(entry=>entry.titleId!==id)];}
       else {savedIds.delete(id);entries=entries.filter(entry=>entry.titleId!==id);}
       paintAll();document.dispatchEvent(new CustomEvent('cinemarate:watchlist',{detail:{titleId:id,saved:result.saved}}));

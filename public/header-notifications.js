@@ -10,6 +10,7 @@
   button.hidden = true;
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="header-notification-count" hidden></span>';
   const watchlistLink=document.createElement('a');watchlistLink.className='header-watchlist';watchlistLink.href='/?auth=login&next=watchlist';watchlistLink.setAttribute('aria-label','Відкрити список перегляду');watchlistLink.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-6-4-6 4z"/><path d="M9 8h6M12 5v6"/></svg><span>Список перегляду</span>';
+  const watchlistLabel=watchlistLink.querySelector('span');
   const panel = document.createElement('section'); panel.className = 'header-notification-panel'; panel.id = 'header-notification-panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Сповіщення');
   const heading = document.createElement('div'); heading.className = 'header-notification-heading';
   const title = document.createElement('strong'); title.textContent = 'Сповіщення';
@@ -19,6 +20,18 @@
   const empty = document.createElement('p'); empty.className = 'header-notification-empty'; empty.textContent = 'Поки немає сповіщень.';
   const allLink = document.createElement('a'); allLink.className = 'header-notification-all'; allLink.href = 'profile.html#notifications-panel'; allLink.textContent = 'Усі сповіщення →';
   panel.append(heading,list,empty,allLink); actions.prepend(panel,watchlistLink,button);
+  function refreshHeaderLabels(){
+    const english=window.CinemaI18n?.language==='en';
+    watchlistLabel.textContent=english?'Watchlist':'Список перегляду';
+    watchlistLink.setAttribute('aria-label',english?'Open Watchlist':'Відкрити список перегляду');
+    button.setAttribute('aria-label',english?'Notifications':'Сповіщення');
+    panel.setAttribute('aria-label',english?'Notifications':'Сповіщення');
+    title.textContent=english?'Notifications':'Сповіщення';
+    readAll.textContent=english?'Mark all as read':'Прочитати всі';
+    empty.textContent=english?'No notifications yet.':'Поки немає сповіщень.';
+    allLink.textContent=english?'All notifications →':'Усі сповіщення →';
+  }
+  refreshHeaderLabels();
   let signedIn = false; let loading = false; let previousIds = new Set(); let hideToastTimer;
   const toast = document.createElement('div'); toast.className='notification-toast';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');document.body.append(toast);
   async function loadNotifications(announce = false) {
@@ -58,6 +71,6 @@
   }
   window.addEventListener('cinemarate:user',event=>updateHeaderAccount(event.detail?.user||null));
   fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>updateHeaderAccount(user)).catch(()=>{});
-  document.addEventListener('cinemarate:language',()=>{if(signedIn)loadNotifications();});
+  document.addEventListener('cinemarate:language',()=>{refreshHeaderLabels();if(signedIn)loadNotifications();});
   window.setInterval(()=>{if(signedIn)loadNotifications(true);},45000);
 })();
