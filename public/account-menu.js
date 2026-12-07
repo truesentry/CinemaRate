@@ -9,7 +9,7 @@
   const trigger=document.createElement('button');trigger.type='button';trigger.className='account-menu-trigger';trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-haspopup','menu');
   const avatar=document.createElement('span');avatar.className='account-menu-avatar';
   const name=document.createElement('span');name.className='account-menu-name';
-  const chevron=document.createElement('span');chevron.className='account-menu-chevron';chevron.setAttribute('aria-hidden','true');chevron.textContent='⌄';
+  const chevron=document.createElement('span');chevron.className='account-menu-chevron';chevron.setAttribute('aria-hidden','true');chevron.innerHTML='<svg viewBox="0 0 16 16" focusable="false"><path d="m4 6 4 4 4-4"/></svg>';
   trigger.append(avatar,name,chevron);
   const popup=document.createElement('nav');popup.className='account-menu-popup';popup.setAttribute('role','menu');popup.setAttribute('aria-label',t('accountMenu','Меню акаунта'));popup.hidden=true;
   const linkItems=[

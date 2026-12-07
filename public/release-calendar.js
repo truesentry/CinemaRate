@@ -197,11 +197,14 @@
     }
     grid.hidden=viewMode==='list';listHost.hidden=viewMode!=='list';
     const exportButton=$('#release-export');
-    exportButton.disabled=monthEvents.length===0;
-    exportButton.title=monthEvents.length===0?localized('exportEmpty'):'';
-    exportButton.setAttribute('aria-label',localeKey()==='en'?'Export exact release dates for this month as an iCalendar file':'Експортувати точні дати релізів цього місяця у файл календаря');
-    $('#release-next-event').textContent=localized('nextRelease');
-    exportButton.textContent=localized('export');
+    if(exportButton){
+      exportButton.disabled=monthEvents.length===0;
+      exportButton.title=monthEvents.length===0?localized('exportEmpty'):'';
+      exportButton.setAttribute('aria-label',localeKey()==='en'?'Export exact release dates for this month as an iCalendar file':'Експортувати точні дати релізів цього місяця у файл календаря');
+      exportButton.textContent=localized('export');
+    }
+    const nextReleaseButton=$('#release-next-event');
+    if(nextReleaseButton)nextReleaseButton.textContent=localized('nextRelease');
 
     for (let index = 0; index < cellCount; index += 1) {
       const dayNumber = index - leadingCells + 1;
@@ -337,7 +340,8 @@
   $('#release-search').addEventListener('input',event=>{titleQuery=event.target.value.trim().toLocaleLowerCase(localeKey()==='en'?'en':'uk');render();});
   $('#release-market').addEventListener('change',event=>{activeMarket=event.target.value;render();});
   document.querySelectorAll('[data-release-view]').forEach(button=>button.addEventListener('click',()=>{viewMode=button.dataset.releaseView;render();}));
-  $('#release-next-event').addEventListener('click',()=>{
+  const nextReleaseButton=$('#release-next-event');
+  nextReleaseButton?.addEventListener('click',()=>{
     const upcoming=filteredEvents().filter(event=>event.date&&event.date>=today).sort((a,b)=>a.date.localeCompare(b.date));
     const next=upcoming[0];
     if(next){year=Number(next.date.slice(0,4));month=Number(next.date.slice(5,7));selectedDate=next.date;render();return;}
@@ -346,7 +350,7 @@
     if(undated){year=Number(undated.month.slice(0,4));month=Number(undated.month.slice(5,7));selectedDate=`${undated.month}-01`;render();$('#release-status').textContent=localized('upcomingMonthOnly');return;}
     $('#release-status').textContent=localized('upcomingEmpty');
   });
-  $('#release-export').addEventListener('click',exportMonth);
+  $('#release-export')?.addEventListener('click',exportMonth);
   grid.addEventListener('keydown',event=>{
     const cell=event.target.closest('.release-day');
     if(!cell)return;
