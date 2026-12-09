@@ -2,25 +2,26 @@
 
 ## Product events
 
-Notify a user when a producer or administrator adds the first trailer to a title they have reviewed. Removing a trailer does not create a notification. Replacing an existing trailer does not create another notification.
+Automatically notify users who saved a title before the earliest confirmed day in its release calendar. Users can also subscribe to individual events in the calendar. When the same event qualifies both ways, it produces one message. Users who save a title after its release do not get a retroactive alert.
 
-Users can subscribe to an exact dated release from the release calendar. The service creates one in-app notification on or after that release date, using the Europe/Kyiv calendar date. A month-only event is not eligible. Removing a subscription prevents future reminders; a notification already created stays in the user's history.
+A first trailer goes to people who saved or reviewed the title. Adding, moving, or removing an upcoming release can notify people who saved the title or subscribed to the affected event. An editor does not receive a trailer or calendar change notification for their own edit.
+
+Administrators may publish a site announcement in Ukrainian and English under **Керування → Оновлення сайту**. Each account registered at publication gets one message. Retrying the same submission does not publish the announcement again.
 
 ## Delivery and recipient
 
 - Channel: in-app notification center only; no email or operating-system browser push. Open site pages check for new messages every 45 seconds while the account is signed in.
-- Timing: immediately after a successful first trailer save.
-- Recipient: distinct account IDs that own at least one review whose title matches the updated catalog item. The trailer editor is not notified about their own change.
-- A trailer notification is created only after the URL is saved. Release reminders are checked when a signed-in page loads notifications, on or after the subscribed date. Both are idempotent by event key and recipient.
-- A notification stores recipient ID, title ID, event key, short message, creation time, and read time. It never copies review text or rating.
+- The server checks dates in Europe/Kyiv on startup, every minute, and when an account opens its inbox. A notification already delivered stays in the recipient's history after removing a title or subscription.
+- Only an exact day can trigger a release notification. An updated month without a day can appear in a calendar change notification.
+- Records store the recipient, event key, localized message, creation time and read state. A title ID links a message to a title. Site announcements display their full text in the inbox.
 
 ## Access and user actions
 
-- Every notification API requires a session and returns or mutates only records whose recipient ID equals that session's user ID.
+- Reading and marking notifications requires a session and is limited to the recipient. Publishing a site announcement requires the administrator role.
 - The action opens the public title page. The link does not grant access to private reviews or bypass title permissions.
 - Users can mark one notification read or mark all their notifications read. Read state persists across reloads; unread count is derived from records.
 - The header bell shows the unread count, the message list, and a short in-page toast for new messages. The profile keeps the full notification center.
-- Release subscriptions are private to their owner and can be created or removed only for an existing event with an exact date.
+- Release subscriptions are private. They can be created for an existing event with an exact date and removed if the date later changes or the event is removed.
 - Empty state, loading/error retry, and unauthorized session behavior are shown in the profile notification center.
 
 ## Negative and boundary cases
@@ -28,5 +29,5 @@ Users can subscribe to an exact dated release from the release calendar. The ser
 - Wrong event/status, failed trailer save, trailer removal, or replacement: no notification.
 - Duplicate review by one user, repeated save, or retried event: at most one notification per user and title event.
 - Another user's API request cannot list or mutate this user's notifications; unknown notification IDs return not found.
-- No matching reviewers: save trailer normally and create no notifications.
+- If nobody saved or reviewed the title, the first trailer saves without creating a notification.
 - A release with no exact date or a date in the future creates no reminder yet.

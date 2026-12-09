@@ -14,12 +14,28 @@
   const panel = document.createElement('section'); panel.className = 'header-notification-panel'; panel.id = 'header-notification-panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Сповіщення');
   const heading = document.createElement('div'); heading.className = 'header-notification-heading';
   const title = document.createElement('strong'); title.textContent = 'Сповіщення';
-  const readAll = document.createElement('button'); readAll.type = 'button'; readAll.textContent = 'Прочитати всі';
+  const readAll = document.createElement('button'); readAll.type = 'button'; readAll.hidden = true;
   heading.append(title, readAll);
-  const list = document.createElement('div'); list.className = 'header-notification-list'; list.setAttribute('aria-live','polite');
-  const empty = document.createElement('p'); empty.className = 'header-notification-empty'; empty.textContent = 'Поки немає сповіщень.';
+  const list = document.createElement('div'); list.className = 'header-notification-list';
+  const status = document.createElement('p'); status.className = 'header-notification-empty'; status.setAttribute('role', 'status');
   const allLink = document.createElement('a'); allLink.className = 'header-notification-all'; allLink.href = 'profile.html#notifications-panel'; allLink.textContent = 'Усі сповіщення →';
-  panel.append(heading,list,empty,allLink); actions.prepend(panel,watchlistLink,button);
+  panel.append(heading, status, list, allLink); actions.prepend(panel,watchlistLink,button);
+  const count = button.querySelector('.header-notification-count');
+  const translate = value => window.CinemaI18n?.translate(value) || value;
+  let currentUserId;
+  let pending;
+  let entries = [];
+  let unreadCount = 0;
+  let hasLoaded = false;
+  let statusError = '';
+  let hideToastTimer;
+  let toastEntry;
+  const toast = document.createElement('div');
+  toast.className = 'notification-toast';
+  toast.setAttribute('role', 'status');
+  toast.translate = false;
+  document.body.append(toast);
+
   function refreshHeaderLabels(){
     const english=window.CinemaI18n?.language==='en';
     watchlistLabel.textContent=english?'Watchlist':'Список перегляду';
@@ -28,49 +44,166 @@
     panel.setAttribute('aria-label',english?'Notifications':'Сповіщення');
     title.textContent=english?'Notifications':'Сповіщення';
     readAll.textContent=english?'Mark all as read':'Прочитати всі';
-    empty.textContent=english?'No notifications yet.':'Поки немає сповіщень.';
     allLink.textContent=english?'All notifications →':'Усі сповіщення →';
   }
-  refreshHeaderLabels();
-  let signedIn = false; let loading = false; let previousIds = new Set(); let hideToastTimer;
-  const toast = document.createElement('div'); toast.className='notification-toast';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');document.body.append(toast);
-  async function loadNotifications(announce = false) {
-    if (loading) return;
-    loading=true;
-    try {
-      const response=await fetch('/api/notifications',{cache:'no-store'});
-      if(response.status===401){signedIn=false;button.hidden=true;panel.hidden=true;return;}
-      if(!response.ok)throw new Error();
-      signedIn=true;button.hidden=false;
-      const data=await response.json();const entries=data.notifications||[];
-      const count=button.querySelector('.header-notification-count');count.hidden=!data.unreadCount;count.textContent=data.unreadCount>99?'99+':String(data.unreadCount);
-      list.replaceChildren();empty.hidden=entries.length>0;readAll.hidden=!data.unreadCount;
-      entries.forEach(entry=>{
-        const link=document.createElement('a');link.className=`header-notification-item${entry.readAt?'':' is-unread'}`;link.href=`title.html?item=${encodeURIComponent(entry.titleId)}`;
-        const message=document.createElement('span');message.textContent=window.CinemaI18n?.notificationMessage(entry)||entry.message;
-        const time=document.createElement('time');time.dateTime=entry.createdAt;time.textContent=new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{dateStyle:'medium',timeStyle:'short'}).format(new Date(entry.createdAt));
-        link.append(message,time);link.addEventListener('click',async event=>{if(!entry.readAt){event.preventDefault();try{await fetch(`/api/notifications/${encodeURIComponent(entry.id)}/read`,{method:'POST'});}finally{location.assign(link.href);}}});list.append(link);
-      });
-      if(announce){const newEntry=entries.find(entry=>!entry.readAt&&!previousIds.has(entry.id));if(newEntry){toast.textContent=window.CinemaI18n?.notificationMessage(newEntry)||newEntry.message;toast.classList.add('is-visible');clearTimeout(hideToastTimer);hideToastTimer=setTimeout(()=>toast.classList.remove('is-visible'),5500);}}
-      previousIds=new Set(entries.map(entry=>entry.id));
-    }catch{button.hidden=!signedIn;}
-    finally{loading=false;}
+
+  function contentFor(entry) {
+    return window.CinemaI18n?.notificationSubject(entry) ||
+      window.CinemaI18n?.notificationMessage(entry) || entry.message;
   }
-  button.addEventListener('click',()=>{const open=panel.hidden;panel.hidden=!open;button.setAttribute('aria-expanded',String(open));if(open)loadNotifications();});
-  readAll.addEventListener('click',async()=>{readAll.disabled=true;try{await fetch('/api/notifications/read-all',{method:'POST'});await loadNotifications();}finally{readAll.disabled=false;}});
-  document.addEventListener('pointerdown',event=>{if(!panel.contains(event.target)&&!button.contains(event.target)){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
+
+  function renderNotifications() {
+    count.hidden = !unreadCount;
+    count.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+    readAll.hidden = !unreadCount;
+    const statusCopy = statusError || (!hasLoaded ? 'Завантажуємо сповіщення…' : !entries.length ? 'Поки немає сповіщень.' : '');
+    status.hidden = !statusCopy;
+    status.textContent = translate(statusCopy);
+    const dateFormat = new Intl.DateTimeFormat(window.CinemaI18n?.locale || 'uk-UA', { dateStyle: 'medium', timeStyle: 'short' });
+    const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.notificationId : null;
+    list.replaceChildren(...entries.slice(0, 8).map(entry => {
+      const link = document.createElement('a');
+      link.className = `header-notification-item${entry.readAt ? '' : ' is-unread'}`;
+      link.dataset.notificationId = entry.id;
+      link.href = entry.titleId ? `title.html?item=${encodeURIComponent(entry.titleId)}` : `profile.html#notification-${entry.id}`;
+      const kind = document.createElement('small');
+      kind.className = 'notification-kind';
+      kind.textContent = window.CinemaI18n?.notificationKind(entry) || '';
+      kind.hidden = !kind.textContent;
+      const message = document.createElement('span');
+      message.translate = false;
+      message.textContent = contentFor(entry);
+      const time = document.createElement('time');
+      time.dateTime = entry.createdAt;
+      time.textContent = dateFormat.format(new Date(entry.createdAt));
+      link.append(kind, message, time);
+      link.addEventListener('click', async event => {
+        if (entry.readAt || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        await fetch(`/api/notifications/${encodeURIComponent(entry.id)}/read`, { method: 'POST' }).catch(() => {});
+        setOpen(false);
+        if (location.pathname.endsWith('/profile.html')) window.dispatchEvent(new Event('cinemarate:notifications-changed'));
+        location.assign(link.href);
+      });
+      return link;
+    }));
+    if (focusedId) [...list.children].find(link => link.dataset.notificationId === focusedId)?.focus({ preventScroll: true });
+  }
+
+  function showToast(entry) {
+    toastEntry = entry;
+    toast.textContent = contentFor(entry);
+    toast.classList.add('is-visible');
+    clearTimeout(hideToastTimer);
+    hideToastTimer = setTimeout(() => {
+      toast.classList.remove('is-visible');
+      toastEntry = undefined;
+    }, 5500);
+  }
+
+  async function loadNotifications({ announce = false, refresh = false } = {}) {
+    if (!currentUserId || (pending && !refresh)) return;
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
+    try {
+      const response = await fetch('/api/notifications', { cache: 'no-store', signal: request.signal });
+      if (pending !== request) return;
+      if (response.status === 401) { updateHeaderAccount(null); return; }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (pending !== request) return;
+      if (announce && hasLoaded) {
+        const previousIds = new Set(entries.map(entry => entry.id));
+        const newEntry = data.notifications.find(entry => !entry.readAt && !previousIds.has(entry.id));
+        if (newEntry) {
+          showToast(newEntry);
+          window.dispatchEvent(new Event('cinemarate:notifications-received'));
+        }
+      }
+      entries = data.notifications;
+      unreadCount = data.unreadCount;
+      hasLoaded = true;
+      statusError = '';
+      renderNotifications();
+    } catch {
+      if (pending !== request) return;
+      statusError = 'Не вдалося завантажити сповіщення.';
+      renderNotifications();
+    } finally {
+      if (pending === request) pending = undefined;
+    }
+  }
+
+  function setOpen(open) {
+    panel.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+  }
+  button.addEventListener('click', () => {
+    const open = panel.hidden;
+    setOpen(open);
+    if (open) loadNotifications({ announce: true });
+  });
+  readAll.addEventListener('click', async () => {
+    readAll.disabled = true;
+    try {
+      const response = await fetch('/api/notifications/read-all', { method: 'POST' });
+      if (!response.ok) throw new Error();
+      window.dispatchEvent(new Event('cinemarate:notifications-changed'));
+      button.focus();
+    } catch {
+      statusError = 'Не вдалося позначити сповіщення прочитаними.';
+      renderNotifications();
+    } finally { readAll.disabled = false; }
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!panel.contains(event.target) && !button.contains(event.target)) setOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || panel.hidden) return;
+    const hadFocus = panel.contains(document.activeElement);
+    setOpen(false);
+    if (hadFocus) button.focus();
+  });
   const accountLink=document.querySelector('#header-account');
   function updateHeaderAccount(user){
-    signedIn=Boolean(user);button.hidden=!signedIn;
+    const signedIn = Boolean(user);
+    if (user?.id !== currentUserId) {
+      pending?.abort();
+      pending = undefined;
+      entries = [];
+      unreadCount = 0;
+      hasLoaded = false;
+      statusError = '';
+      toast.classList.remove('is-visible');
+      toastEntry = undefined;
+      clearTimeout(hideToastTimer);
+      currentUserId = user?.id;
+      setOpen(false);
+      renderNotifications();
+    }
+    button.hidden = !signedIn;
     watchlistLink.href=signedIn?'watchlist.html':'/?auth=login&next=watchlist';
     footer?.querySelector('a[href="watchlist.html"],a[href*="next=watchlist"]')?.setAttribute('href',signedIn?'watchlist.html':'/?auth=login&next=watchlist');
     if(accountLink){accountLink.href=signedIn?'profile.html':'/?auth=login';accountLink.textContent=signedIn?(user.nickname||user.name):'Увійти';}
-    if(signedIn)loadNotifications();
-    else{panel.hidden=true;button.setAttribute('aria-expanded','false');}
+    if (signedIn && !hasLoaded) loadNotifications();
   }
-  window.addEventListener('cinemarate:user',event=>updateHeaderAccount(event.detail?.user||null));
-  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>updateHeaderAccount(user)).catch(()=>{});
-  document.addEventListener('cinemarate:language',()=>{refreshHeaderLabels();if(signedIn)loadNotifications();});
-  window.setInterval(()=>{if(signedIn)loadNotifications(true);},45000);
+  let accountEventReceived = false;
+  window.addEventListener('cinemarate:user', event => {
+    accountEventReceived = true;
+    updateHeaderAccount(event.detail?.user || null);
+  });
+  fetch('/api/auth/me', { cache: 'no-store' })
+    .then(response => response.ok ? response.json() : {})
+    .then(({ user }) => { if (!accountEventReceived) updateHeaderAccount(user); })
+    .catch(() => {});
+  refreshHeaderLabels();
+  document.addEventListener('cinemarate:language', () => {
+    refreshHeaderLabels();
+    renderNotifications();
+    if (toastEntry) toast.textContent = contentFor(toastEntry);
+  });
+  window.addEventListener('cinemarate:notifications-changed', () => loadNotifications({ refresh: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNotifications({ announce: true }); });
+  window.setInterval(() => { if (!document.hidden) loadNotifications({ announce: true }); }, 45_000);
 })();

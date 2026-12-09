@@ -1,5 +1,19 @@
 (() => {
   const words={
+    'Оновлення сайту':'Site update','Зміна дати':'Release schedule','Новий трейлер':'New trailer','Реліз':'Release',
+    'Оголошення з’явиться у сповіщеннях усіх зареєстрованих користувачів.':'The announcement will appear in the inbox of every registered user.',
+    'Заголовок українською':'Ukrainian headline','Заголовок англійською':'English headline',
+    'Текст українською':'Ukrainian message','Текст англійською':'English message','Опублікувати оновлення':'Publish update',
+    'Заповніть заголовок і текст обома мовами.':'Enter the headline and message in both languages.',
+    'Заповніть заголовок і текст обома мовами. Заголовок — до 100 символів, текст — до 600.':'Enter a headline up to 100 characters and a message up to 600 characters in both languages.',
+    'Опублікувати це оновлення для всіх користувачів?':'Publish this update to all users?',
+    'Публікуємо оновлення…':'Publishing update…','Не вдалося опублікувати оновлення.':'Could not publish the update.',
+    'Це оголошення вже опубліковано з іншим текстом.':'This announcement was already published with different text.',
+    'Ця дія доступна лише адміністратору.':'Only administrators can perform this action.',
+    'Не вдалося завантажити сповіщення.':'Could not load notifications.',
+    'Не вдалося позначити сповіщення прочитаними.':'Could not mark notifications as read.',
+    'Тут з’являться релізи зі списку перегляду, нагадування й оновлення сайту.':'Watchlist releases, reminders, and site updates will appear here.',
+    'Збережи тайтл до прем’єри, щоб отримати сповіщення у день релізу.':'Save a title before its premiere to get a notification on release day.',
     'Каталог':'Catalog','Головна':'Home','Фільми':'Movies','Серіали':'TV Shows','Аніме':'Anime','Прем’єри':'Releases','Новини':'News','Топ 250':'Top 250','Топ CinemaRate':'CinemaRate Top','Календар прем’єр':'Release calendar','Увійти':'Sign in','Вийти':'Sign out','Мій профіль':'My profile','Мій список перегляду':'My Watchlist','Мої оцінки':'My ratings','Мої відгуки':'My reviews','Налаштування акаунта':'Account settings','Керування':'Manage CinemaRate','Список перегляду':'Watchlist','СПИСОК ПЕРЕГЛЯДУ':'WATCHLIST',
     'Сповіщення':'Notifications','Прочитати всі':'Mark all as read','Поки немає сповіщень.':'No notifications yet.','Усі сповіщення →':'All notifications →','Відкрити список перегляду':'Open Watchlist','Не вдалося завантажити список перегляду':'Could not load Watchlist','Закрити повідомлення':'Close message',
     'ОСОБИСТИЙ ПРОСТІР':'MEMBER PROFILE','Мій кінощоденник':'My profile','Історії, які залишилися з тобою.':'Stories that stayed with you.','Редагувати профіль ↗':'Edit profile ↗','ОЦІНКИ':'RATINGS','оцінених тайтлів':'rated titles','тайтлів у списку':'titles in your list','ВІДГУКИ':'REVIEWS','написаних відгуків':'written reviews','СЕРЕДНЯ ОЦІНКА':'AVERAGE RATING','з 10 балів':'out of 10','ОНОВЛЕННЯ ДЛЯ ТЕБЕ':'UPDATES FOR YOU','Позначити всі прочитаними':'Mark all as read','Мої відгуки':'My reviews','Профіль та аватар':'Profile and avatar','Налаштування':'Settings','ТВОЯ КОЛЕКЦІЯ':'YOUR COLLECTION','Знайти наступний тайтл ↗':'Find another title ↗','Повторити завантаження':'Retry','Тут починається твій кінощоденник':'Your diary starts here','Знайди тайтл у каталозі та поділися враженнями на його сторінці.':'Find a title in the catalog and share your thoughts on its page.','Відкрити каталог →':'Browse catalog →',
@@ -346,6 +360,7 @@
     return translated?String(value).replace(text,translated):value;
   }
   function translateText(node){
+    if(node.parentElement?.closest('[translate="no"]'))return;
     const current=node.nodeValue;
     if(!originalText.has(node))originalText.set(node,{value:current,source:sourceLanguage(current,pageLanguage)});
     else if(renderedText.has(node)&&current!==renderedText.get(node))originalText.set(node,{value:current,source:sourceLanguage(current,language)});
@@ -356,7 +371,7 @@
   }
   const attributeNames=['placeholder','aria-label','title','alt'];
   function translateElement(element){
-    if(!(element instanceof Element))return;
+    if(!(element instanceof Element)||element.closest('[translate="no"]'))return;
     let saved=originalAttributes.get(element);if(!saved){saved={values:{},sources:{}};originalAttributes.set(element,saved);}
     let rendered=renderedAttributes.get(element);if(!rendered){rendered={};renderedAttributes.set(element,rendered);}
     for(const name of attributeNames){
@@ -393,6 +408,14 @@
     }
     return words[message]||message;
   }
+  function notificationSubject(entry) {
+    return (language === 'en' ? entry.subjectEn : entry.subject) || entry.subject || '';
+  }
+  function notificationKind(entry) {
+    const kind = entry.kind || (entry.eventKey?.startsWith('release:') ? 'release' : entry.eventKey?.startsWith('trailer-added:') ? 'trailer' : '');
+    const label = { release: 'Реліз', trailer: 'Новий трейлер', schedule: 'Зміна дати', 'site-update': 'Оновлення сайту' }[kind];
+    return label ? translate(label) : '';
+  }
   function apply(){
     document.documentElement.lang=language;
     document.documentElement.dataset.language=language;
@@ -414,7 +437,7 @@
     label.append(select);actions.append(label);
   }
   function t(key,fallback){const value=special(key);return value===key&&fallback?fallback:value;}
-  Object.defineProperties(window,{CinemaI18n:{value:{get language(){return language;},get locale(){return language==='en'?'en-US':'uk-UA';},setLanguage,t,translate,titleName,titleDescription,notificationMessage,apply,translateTree},configurable:true}});
+  Object.defineProperties(window,{CinemaI18n:{value:{get language(){return language;},get locale(){return language==='en'?'en-US':'uk-UA';},setLanguage,t,translate,titleName,titleDescription,notificationMessage,notificationSubject,notificationKind,apply,translateTree},configurable:true}});
   addSelector();apply();
   new MutationObserver(records=>{
     for(const record of records){

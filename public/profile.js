@@ -73,7 +73,7 @@ function busy(form, value) {
 }
 
 function tabFromHash(hash) {
-  if (['ratings','my-reviews','notifications-panel'].includes(hash)) return 'diary';
+  if (['ratings','ratings-summary','my-reviews','notifications-panel'].includes(hash)) return 'diary';
   if (['edit-profile','avatar-panel'].includes(hash)) return 'details';
   if (hash === 'settings') return 'settings';
   return hash;
@@ -115,35 +115,100 @@ async function load() {
 }
 $('#retry-profile').addEventListener('click', load);
 
+let notificationLoadId = 0;
 async function loadNotifications() {
-    const list = $('#notifications-list'); const message = $('#notifications-message');
-  $('#notifications-retry').hidden = true; message.textContent = window.CinemaI18n?.language==='en'?'Loading notifications…':'Завантажуємо сповіщення…';
+  const loadId = ++notificationLoadId;
+  const list = $('#notifications-list');
+  const message = $('#notifications-message');
+  const translate = value => window.CinemaI18n?.translate(value) || value;
+  $('#notifications-retry').hidden = true;
+  if (!list.childElementCount) message.textContent = translate('Завантажуємо сповіщення…');
   try {
     const { notifications, unreadCount } = await request('/api/notifications');
-    list.replaceChildren(); message.textContent = notifications.length ? '' : (window.CinemaI18n?.language==='en'?'No notifications yet. Updates about titles and premieres you follow will appear here.':'Поки немає сповіщень. Тут з’являться оновлення про тайтли та прем’єри, за якими ти стежиш.');
+    if (loadId !== notificationLoadId) return;
+    message.textContent = notifications.length ? '' : translate('Тут з’являться релізи зі списку перегляду, нагадування й оновлення сайту.');
     const badge = $('#notification-count'); badge.hidden = !unreadCount; badge.textContent = String(unreadCount);
     $('#notifications-read-all').hidden = !unreadCount;
-    for (const entry of notifications) {
-      const row = document.createElement('article'); row.className = `notification-item${entry.readAt ? ' is-read' : ' is-unread'}`;
-      const text = document.createElement('p'); text.textContent = window.CinemaI18n?.notificationMessage(entry)||entry.message;
-      const time = document.createElement('time'); time.dateTime = entry.createdAt; time.textContent = new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.createdAt));
-      const link = document.createElement('a'); link.href = `title.html?item=${encodeURIComponent(entry.titleId)}`; link.textContent = window.CinemaI18n?.language==='en'?'Open title →':'Відкрити тайтл →';
-      row.append(text, time, link);
-      if (!entry.readAt) {
-        const read = document.createElement('button'); read.type = 'button'; read.className = 'notification-mark-read'; read.textContent = window.CinemaI18n?.language==='en'?'Mark as read':'Позначити прочитаним';
-        read.addEventListener('click', async () => { read.disabled = true; try { await request(`/api/notifications/${entry.id}/read`, { method: 'POST' }); await loadNotifications(); } catch (error) { read.disabled = false; message.textContent = error.message; } });
-        row.append(read);
+    const dateFormat = new Intl.DateTimeFormat(window.CinemaI18n?.locale || 'uk-UA', { dateStyle: 'medium', timeStyle: 'short' });
+    list.replaceChildren(...notifications.map(entry => {
+      const row = document.createElement('article');
+      row.id = `notification-${entry.id}`;
+      row.className = `notification-item${entry.readAt ? ' is-read' : ' is-unread'}`;
+      const meta = document.createElement('div');
+      meta.className = 'notification-meta';
+      const kind = document.createElement('small');
+      kind.className = 'notification-kind';
+      kind.textContent = window.CinemaI18n?.notificationKind(entry) || '';
+      kind.hidden = !kind.textContent;
+      const time = document.createElement('time');
+      time.dateTime = entry.createdAt;
+      time.textContent = dateFormat.format(new Date(entry.createdAt));
+      meta.append(kind, time);
+      row.append(meta);
+      const subject = window.CinemaI18n?.notificationSubject(entry);
+      if (subject) {
+        const heading = document.createElement('h3');
+        heading.translate = false;
+        heading.textContent = subject;
+        row.append(heading);
       }
-      list.append(row);
+      const text = document.createElement('p');
+      text.translate = false;
+      text.textContent = window.CinemaI18n?.notificationMessage(entry) || entry.message;
+      row.append(text);
+      const actions = document.createElement('div');
+      actions.className = 'notification-actions';
+      if (entry.titleId) {
+        const link = document.createElement('a');
+        link.href = `title.html?item=${encodeURIComponent(entry.titleId)}`;
+        link.textContent = translate('Відкрити тайтл →');
+        actions.append(link);
+      }
+      if (!entry.readAt) {
+        const read = document.createElement('button');
+        read.type = 'button';
+        read.className = 'notification-mark-read';
+        read.textContent = translate('Позначити прочитаним');
+        read.addEventListener('click', async () => {
+          read.disabled = true;
+          try {
+            await request(`/api/notifications/${entry.id}/read`, { method: 'POST' });
+            window.dispatchEvent(new Event('cinemarate:notifications-changed'));
+          } catch (error) {
+            read.disabled = false;
+            message.textContent = error.message;
+          }
+        });
+        actions.append(read);
+      }
+      if (actions.childElementCount) row.append(actions);
+      return row;
+    }));
+    if (location.hash.startsWith('#notification-')) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'nearest' });
     }
-  } catch (error) { message.textContent = error.message; $('#notifications-retry').hidden = false; }
+  } catch (error) {
+    if (loadId !== notificationLoadId) return;
+    message.textContent = error.message;
+    $('#notifications-retry').hidden = false;
+  }
 }
 async function loadWatchlistCount(){
   try{const {items=[]}=await request('/api/watchlist');$('#watchlist-count').textContent=String(items.length);}
-  catch{$('#watchlist-count').textContent='0';}
+  catch{$('#watchlist-count').textContent='—';}
 }
 $('#notifications-retry').addEventListener('click', loadNotifications);
-$('#notifications-read-all').addEventListener('click', async () => { try { await request('/api/notifications/read-all', { method: 'POST' }); await loadNotifications(); } catch (error) { $('#notifications-message').textContent = error.message; } });
+$('#notifications-read-all').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await request('/api/notifications/read-all', { method: 'POST' });
+    window.dispatchEvent(new Event('cinemarate:notifications-changed'));
+  } catch (error) { $('#notifications-message').textContent = error.message; }
+  finally { button.disabled = false; }
+});
+window.addEventListener('cinemarate:notifications-changed', () => { if (user) loadNotifications(); });
+window.addEventListener('cinemarate:notifications-received', () => { if (user) loadNotifications(); });
 function showProfileEditor(event){
   selectProfileTab('details');resetProfile();$('#edit-form .profile-message').textContent='';$('#page-message').textContent='';
   $('#profile-fields-view').hidden=true;$('#details-edit').hidden=true;editForm.hidden=false;$('#open-edit').hidden=true;

@@ -19,6 +19,18 @@
     <p class="admin-intro">Знаходь будь-який тайтл у каталозі, редагуй його картку та керуй датами релізів. Адміністратор також може керувати ролями.</p>
     <p id="admin-status" role="status" aria-live="polite">Завантажуємо панель керування…</p>
     <section id="admin-denied" class="settings-panel" hidden role="alert"><h2>Недостатньо прав</h2><p>Керувати ролями може лише адміністратор.</p><a class="back-link" href="profile.html">Повернутися до профілю →</a></section>
+    <section id="admin-announcements" class="settings-panel manager-section" hidden aria-labelledby="announcement-heading">
+      <h2 id="announcement-heading">Оновлення сайту</h2>
+      <p class="announcement-hint">Оголошення з’явиться у сповіщеннях усіх зареєстрованих користувачів.</p>
+      <form id="announcement-form" class="manager-form">
+        <label>Заголовок українською<input name="subject" required maxlength="100" lang="uk" /></label>
+        <label>Заголовок англійською<input name="subjectEn" required maxlength="100" lang="en" /></label>
+        <label>Текст українською<textarea name="message" required maxlength="600" rows="4" lang="uk"></textarea></label>
+        <label>Текст англійською<textarea name="messageEn" required maxlength="600" rows="4" lang="en"></textarea></label>
+        <div class="manager-form-actions manager-wide"><button class="primary-button" type="submit">Опублікувати оновлення</button></div>
+        <p id="announcement-feedback" class="manager-feedback" role="status"></p>
+      </form>
+    </section>
     <section id="content-manager" hidden>
       <section class="settings-panel manager-section"><div class="manager-library-heading"><div><p class="eyebrow">ПОВНИЙ КАТАЛОГ</p><h2>Тайтли</h2></div><span id="managed-title-count" class="manager-count"></span></div>
         <label class="manager-search-label" for="manage-title-search">Пошук за назвою</label><input id="manage-title-search" class="manager-search" type="search" placeholder="Знайти фільм, серіал або аніме…" />

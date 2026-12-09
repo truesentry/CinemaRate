@@ -44,47 +44,155 @@ function getReleaseReminders() {
   return Array.isArray(value) ? value : [];
 }
 
-function kyivToday() {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+const kyivDateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' });
+function kyivDate(date) {
+  const parts = kyivDateFormat.formatToParts(date);
   const part = type => parts.find(entry => entry.type === type).value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-function deliverDueReleaseReminders() {
-  const reminders = getReleaseReminders();
+function kyivToday() {
+  return kyivDate(new Date());
+}
+
+function getWatchlists() {
+  const value = fs.existsSync(watchlistsFile) ? JSON.parse(fs.readFileSync(watchlistsFile, 'utf8')) : {};
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function getTitleFollowers(titleId) {
+  return Object.entries(getWatchlists())
+    .filter(([, entries]) => Array.isArray(entries) && entries.some(entry => entry.titleId === titleId))
+    .map(([userId]) => userId);
+}
+
+function addNotifications(recipients, details) {
+  if (!recipients.length) return 0;
   const notifications = getNotifications();
-  const existing = new Set(notifications.map(entry => entry.eventKey));
-  const titles = new Map(getPublicCatalog().map(item => [item.id, item]));
-  const releases = getPublicReleases();
-  const today = kyivToday();
-  let changed = false;
-  for (const reminder of reminders) {
-    const event = releases.find(item => item.id === reminder.eventId);
-    const title = event && titles.get(event.titleId);
-    if (!event?.date || event.date > today || !title) continue;
-    const eventKey = `release:${event.id}:${reminder.userId}`;
-    if (existing.has(eventKey)) continue;
-    const eventLabelEn=event.eventLabelEn||({'Прем’єра у кіно':'the theatrical release','Прем’єра серіалу':'the series premiere','Прем’єра японського телеефіру':'the Japanese TV premiere','Прем’єра аніме · день не оголошено':'the anime premiere (date to be announced)'}[event.eventLabel]||event.eventLabel);
-    notifications.push({ id: crypto.randomUUID(), userId: reminder.userId, eventKey, titleId: title.id,
-      message: `Сьогодні виходить «${title.ukTitle}» — ${event.eventLabel.toLocaleLowerCase('uk')}.`,
-      messageEn: `“${title.title||title.ukTitle}” is out today — ${eventLabelEn}.`, createdAt: new Date().toISOString(), readAt: null });
-    existing.add(eventKey); changed = true;
+  const startCount = notifications.length;
+  const existing = new Set(notifications.filter(entry => entry.eventKey === details.eventKey).map(entry => entry.userId));
+  const createdAt = new Date().toISOString();
+  for (const userId of new Set(recipients)) {
+    if (!userId || existing.has(userId)) continue;
+    notifications.push({ ...details, id: crypto.randomUUID(), userId, createdAt, readAt: null });
   }
+  const added = notifications.length - startCount;
+  if (added) saveJsonAtomically(notificationsFile, notifications);
+  return added;
+}
+
+function deliverDueReleaseReminders(onlyUserId) {
+  const reminders = getReleaseReminders().filter(entry => !onlyUserId || entry.userId === onlyUserId);
+  const watchlists = getWatchlists();
+  const savedLists = onlyUserId ? [[onlyUserId, watchlists[onlyUserId]]] : Object.entries(watchlists);
+  if (!reminders.length && !savedLists.some(([, entries]) => Array.isArray(entries) && entries.length)) return;
+
+  const notifications = getNotifications();
+  const byEvent = new Map(notifications.map(entry => [entry.eventKey, entry]));
+  const notifiedTitles = new Set(notifications.filter(entry => entry.watchlistRelease).map(entry => `${entry.userId}:${entry.titleId}`));
+  const titles = new Map(getPublicCatalog().map(item => [item.id, item]));
+  const releases = getPublicReleases(titles).filter(event => isRealReleaseDate(event.date))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const releasesById = new Map(releases.map(event => [event.id, event]));
+  const firstReleaseByTitle = new Map();
+  for (const event of releases) {
+    if (!firstReleaseByTitle.has(event.titleId)) firstReleaseByTitle.set(event.titleId, event);
+  }
+  const today = kyivToday();
+  const createdAt = new Date().toISOString();
+  let changed = false;
+
+  function deliver(userId, event, fromWatchlist = false) {
+    const title = event && titles.get(event.titleId);
+    if (!title || event.date > today) return;
+    const titleKey = `${userId}:${title.id}`;
+    if (fromWatchlist && notifiedTitles.has(titleKey)) return;
+
+    const eventKey = `release:${event.id}:${userId}`;
+    let entry = byEvent.get(eventKey);
+    if (!entry) {
+      const dateUk = formatReleasePeriod(event.date, 'uk-UA');
+      const dateEn = formatReleasePeriod(event.date, 'en-US');
+      entry = {
+        id: crypto.randomUUID(), userId, eventKey, titleId: title.id, kind: 'release', createdAt, readAt: null,
+        message: `Реліз «${title.ukTitle}» відбувся ${dateUk}.`,
+        messageEn: `“${title.title}” was released on ${dateEn}.`
+      };
+      byEvent.set(eventKey, entry);
+      notifications.push(entry);
+      changed = true;
+    }
+    if (fromWatchlist) {
+      entry.watchlistRelease = true;
+      notifiedTitles.add(titleKey);
+      changed = true;
+    }
+  }
+
+  for (const [userId, entries] of savedLists) {
+    if (!Array.isArray(entries)) continue;
+    for (const entry of entries) {
+      const event = firstReleaseByTitle.get(entry.titleId);
+      if (!event || event.date > today || !entry.addedAt) continue;
+      const addedAt = new Date(entry.addedAt);
+      if (Number.isFinite(addedAt.getTime()) && kyivDate(addedAt) < event.date) deliver(userId, event, true);
+    }
+  }
+  for (const reminder of reminders) deliver(reminder.userId, releasesById.get(reminder.eventId));
   if (changed) saveJsonAtomically(notificationsFile, notifications);
 }
 
-function notifyTrailerReviewers(item, eventKey, actorId) {
+function notifyTrailerFollowers(item, actorId) {
   const matchingNames = [item.ukTitle, item.title].filter(Boolean).map(value => value.trim().toLocaleLowerCase('uk'));
-  const recipients = new Set(getReviews().filter(review => matchingNames.includes(String(review.title || '').trim().toLocaleLowerCase('uk'))).map(review => review.userId).filter(userId => userId && userId !== actorId));
-  if (!recipients.size) return;
-  const notifications = getNotifications();
-  const existing = new Set(notifications.map(entry => `${entry.eventKey}:${entry.userId}`));
-  const createdAt = new Date().toISOString();
-  for (const userId of recipients) {
-    if (!userId || existing.has(`${eventKey}:${userId}`)) continue;
-    notifications.push({ id: crypto.randomUUID(), userId, eventKey, titleId: item.id, message: `Для «${item.ukTitle}» додано трейлер.`, messageEn: `A trailer was added for “${item.title||item.ukTitle}”.`, createdAt, readAt: null });
+  const reviewers = getReviews().filter(review => review.type === item.type && matchingNames.includes(String(review.title || '').trim().toLocaleLowerCase('uk')));
+  const recipients = [...getTitleFollowers(item.id), ...reviewers.map(review => review.userId)].filter(userId => userId !== actorId);
+  addNotifications(recipients, {
+    eventKey: `trailer-added:${item.id}`, titleId: item.id, kind: 'trailer',
+    message: `Для «${item.ukTitle}» додано трейлер.`,
+    messageEn: `A trailer was added for “${item.title}”.`
+  });
+}
+
+function formatReleasePeriod(period, locale) {
+  const exact = period.length === 10;
+  return new Intl.DateTimeFormat(locale, {
+    year: 'numeric', month: 'long', ...(exact ? { day: 'numeric' } : {}), timeZone: 'UTC'
+  }).format(new Date(`${exact ? period : period + '-01'}T00:00:00Z`));
+}
+
+function notifyReleaseScheduleChange(previous, event, actorId) {
+  const oldPeriod = previous?.date || previous?.month;
+  const period = event?.date || event?.month;
+  if (previous?.titleId === event?.titleId && oldPeriod === period) return;
+  if (previous && event && previous.titleId !== event.titleId) {
+    notifyReleaseScheduleChange(previous, null, actorId);
+    notifyReleaseScheduleChange(null, event, actorId);
+    return;
   }
-  saveJsonAtomically(notificationsFile, notifications);
+
+  const today = kyivToday();
+  if (!period && (!oldPeriod || oldPeriod < today.slice(0, oldPeriod.length))) return;
+  if (event?.date && event.date <= today) return;
+  if (event?.month && event.month < today.slice(0, 7)) return;
+  const titleId = event?.titleId || previous.titleId;
+  const item = getPublicCatalog().find(title => title.id === titleId);
+  if (!item) return;
+  const eventId = event?.id || previous.id;
+  const subscribers = getReleaseReminders().filter(reminder => reminder.eventId === eventId);
+  const recipients = [...getTitleFollowers(titleId), ...subscribers.map(reminder => reminder.userId)].filter(userId => userId !== actorId);
+  if (!recipients.length) return;
+  const whenUk = period ? formatReleasePeriod(period, 'uk-UA') : '';
+  const whenEn = period ? formatReleasePeriod(period, 'en-US') : '';
+  addNotifications(recipients, {
+    eventKey: `release-schedule:${eventId}:${crypto.randomUUID()}`, titleId, kind: 'schedule',
+    message: period ? `У календарі оновлено реліз «${item.ukTitle}». ${whenUk}${event.month ? ' (день ще не оголошено)' : ''}.` : `Запланований реліз «${item.ukTitle}» прибрали з календаря.`,
+    messageEn: period ? `The release of “${item.title}” was updated. ${whenEn}${event.month ? ' (day to be announced)' : ''}.` : `The scheduled release of “${item.title}” was removed from the calendar.`
+  });
+}
+
+function checkReleaseSchedule(previous, event, actorId) {
+  try { notifyReleaseScheduleChange(previous, event, actorId); }
+  catch (error) { console.error('Could not save release schedule notifications:', error.message); }
 }
 
 async function handleNotifications(req, res, pathname) {
@@ -97,7 +205,9 @@ async function handleNotifications(req, res, pathname) {
   const subscription = pathname.match(/^\/api\/notifications\/subscriptions\/([a-z0-9-]{1,80})$/i);
   if (subscription && ['PUT', 'DELETE'].includes(req.method)) {
     const eventId = subscription[1];
-    if (!getPublicReleases().some(event => event.id === eventId && event.date)) return sendJson(res, 404, { message: 'Реліз із точною датою не знайдено.' });
+    if (req.method === 'PUT' && !getPublicReleases().some(event => event.id === eventId && isRealReleaseDate(event.date))) {
+      return sendJson(res, 404, { message: 'Реліз із точною датою не знайдено.' });
+    }
     const reminders = getReleaseReminders();
     const exists = reminders.some(entry => entry.userId === account.id && entry.eventId === eventId);
     const updated = req.method === 'PUT'
@@ -106,13 +216,12 @@ async function handleNotifications(req, res, pathname) {
     if (updated.length !== reminders.length) saveJsonAtomically(releaseRemindersFile, updated);
     return sendJson(res, 200, { subscribed: req.method === 'PUT' });
   }
-  const notifications = getNotifications();
   if (req.method === 'GET' && pathname === '/api/notifications') {
-    deliverDueReleaseReminders();
-    const refreshed = getNotifications();
-    const mine = refreshed.filter(entry => entry.userId === account.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    deliverDueReleaseReminders(account.id);
+    const mine = getNotifications().filter(entry => entry.userId === account.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return sendJson(res, 200, { notifications: mine, unreadCount: mine.filter(entry => !entry.readAt).length });
   }
+  const notifications = getNotifications();
   if (req.method === 'POST' && pathname === '/api/notifications/read-all') {
     const now = new Date().toISOString();
     let changed = false;
@@ -131,8 +240,14 @@ async function handleNotifications(req, res, pathname) {
 async function handleWatchlist(req, res, pathname) {
   const account = currentUser(req);
   if (!account) return sendJson(res, 401, { message: 'Увійдіть або створіть акаунт, щоб користуватися Watchlist.' });
-  const storedValue = fs.existsSync(watchlistsFile) ? JSON.parse(fs.readFileSync(watchlistsFile, 'utf8')) : {};
-  const store = storedValue && typeof storedValue === 'object' && !Array.isArray(storedValue) ? storedValue : {};
+  let payload;
+  if (req.method === 'POST' && pathname === '/api/watchlist') {
+    try { payload = await readJson(req); }
+    catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
+    if (typeof payload.titleId !== 'string') return sendJson(res, 400, { message: 'Вкажіть тайтл для Watchlist.' });
+    if (currentUser(req)?.id !== account.id) return sendJson(res, 401, { message: 'Сесія завершилася. Увійдіть знову.' });
+  }
+  const store = getWatchlists();
   const entries = Array.isArray(store[account.id]) ? store[account.id] : [];
   if (req.method === 'GET' && pathname === '/api/watchlist') {
     const titles = new Map(getPublicCatalog().map(item => [item.id, item]));
@@ -140,8 +255,6 @@ async function handleWatchlist(req, res, pathname) {
     return sendJson(res, 200, { items });
   }
   if (req.method === 'POST' && pathname === '/api/watchlist') {
-    let payload; try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload) || typeof payload.titleId !== 'string') return sendJson(res, 400, { message: 'Вкажіть тайтл для Watchlist.' });
     const title = getPublicCatalog().find(item => item.id === payload.titleId);
     if (!title) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
     if (!entries.some(entry => entry.titleId === title.id)) entries.unshift({ titleId: title.id, addedAt: new Date().toISOString() });
@@ -151,6 +264,8 @@ async function handleWatchlist(req, res, pathname) {
   }
   const match = pathname.match(/^\/api\/watchlist\/([a-z0-9-]{1,80})$/i);
   if (req.method === 'DELETE' && match) {
+    try { deliverDueReleaseReminders(account.id); }
+    catch (error) { console.error('Could not check release reminders:', error.message); }
     store[account.id] = entries.filter(entry => entry.titleId !== match[1]);
     saveJsonAtomically(watchlistsFile, store);
     return sendJson(res, 200, { saved: false, message: 'Тайтл видалено з Watchlist.' });
@@ -359,13 +474,19 @@ function getPublicCatalog() {
     .map(item => Object.hasOwn(overrides, item.id) ? { ...item, trailerUrl: overrides[item.id] } : item);
 }
 
-function getPublicReleases() {
+function getPublicReleases(titles = new Map(getPublicCatalog().map(item => [item.id, item]))) {
   const overrides = fs.existsSync(releaseOverridesFile) ? JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')) : {};
   const additions = Array.isArray(overrides.additions) ? overrides.additions : [];
   const changes = overrides.changes && typeof overrides.changes === 'object' ? overrides.changes : {};
   const removed = new Set(Array.isArray(overrides.removed) ? overrides.removed : []);
-  const titleTypes = new Map(getPublicCatalog().map(item => [item.id, item.type]));
-  return [...seededReleases.filter(event => !removed.has(event.id)).map(event => ({...event,...(changes[event.id] || {}), type:titleTypes.get((changes[event.id] || event).titleId) || event.type})), ...additions.map(event => ({...event,type:titleTypes.get(event.titleId)||event.type}))];
+  const events = seededReleases.filter(event => !removed.has(event.id)).map(event => {
+    const change = changes[event.id] || {};
+    const updated = { ...event, ...change };
+    if (change.date) delete updated.month;
+    if (change.month) delete updated.date;
+    return updated;
+  });
+  return [...events, ...additions].map(event => ({ ...event, type: titles.get(event.titleId)?.type || event.type }));
 }
 
 function isRealReleaseDate(value) {
@@ -511,9 +632,12 @@ async function handleContentManagement(req,res,pathname) {
     if (!title || hasDate===hasMonth || (hasDate&&!exact) || (hasMonth&&!monthOnly) || !['UA','WORLDWIDE','JP','UNSPECIFIED'].includes(payload.market) || !['movie','series','anime'].includes(title.type) || typeof payload.eventLabel!=='string' || payload.eventLabel.trim().length<3 || payload.eventLabel.length>80 || typeof payload.eventLabelEn!=='string' || payload.eventLabelEn.trim().length<3 || payload.eventLabelEn.length>80 || typeof payload.platform!=='string' || payload.platform.trim().length<1 || payload.platform.length>100 || typeof payload.platformEn!=='string' || payload.platformEn.trim().length<1 || payload.platformEn.length>100 || !sourceValid) return sendJson(res,400,{message:'Перевірте тайтл, дату, регіон, назви події й платформи обома мовами та HTTP/HTTPS джерело.'});
     const db=fs.existsSync(releaseOverridesFile)?JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')):{additions:[],changes:{},removed:[]};
     const event={id:crypto.randomUUID(),titleId:title.id,...(exact?{date:payload.date}:{month:payload.month}),type:title.type,eventLabel:payload.eventLabel.trim(),eventLabelEn:payload.eventLabelEn.trim(),market:payload.market,platform:payload.platform.trim(),platformEn:payload.platformEn.trim(),sourceUrl:payload.sourceUrl.trim()};
-    db.additions.push(event); saveJsonAtomically(releaseOverridesFile,db); return sendJson(res,201,{event,message:'Подію додано.'});
+    db.additions.push(event);
+    saveJsonAtomically(releaseOverridesFile, db);
+    checkReleaseSchedule(null, event, account.id);
+    return sendJson(res, 201, { event, message: 'Подію додано.' });
   }
-  const edit=pathname.match(/^\/api\/manage\/releases\/([a-f0-9-]+)$/i);
+  const edit=pathname.match(/^\/api\/manage\/releases\/([a-z0-9-]{1,80})$/i);
   if (edit && req.method==='PATCH') {
     let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
     const title=getPublicCatalog().find(item=>item.id===payload.titleId); const hasDate=typeof payload.date==='string'&&payload.date.length>0,hasMonth=typeof payload.month==='string'&&payload.month.length>0;const exact=hasDate&&isRealReleaseDate(payload.date);const monthOnly=hasMonth&&/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.month);
@@ -523,14 +647,18 @@ async function handleContentManagement(req,res,pathname) {
     const original=getPublicReleases().find(item=>item.id===edit[1]); if(!original) return sendJson(res,404,{message:'Подію не знайдено.'});
     const updated={...original,titleId:title.id,type:title.type,eventLabel:payload.eventLabel.trim(),eventLabelEn:payload.eventLabelEn.trim(),market:payload.market,platform:payload.platform.trim(),platformEn:payload.platformEn.trim(),sourceUrl:payload.sourceUrl.trim(),... (exact?{date:payload.date,month:undefined}:{date:undefined,month:payload.month})};
     if(db.additions.some(item=>item.id===edit[1])) db.additions=db.additions.map(item=>item.id===edit[1]?updated:item); else db.changes[edit[1]]=updated;
-    saveJsonAtomically(releaseOverridesFile,db); return sendJson(res,200,{event:updated,message:'Подію оновлено.'});
+    saveJsonAtomically(releaseOverridesFile, db);
+    checkReleaseSchedule(original, updated, account.id);
+    return sendJson(res, 200, { event: updated, message: 'Подію оновлено.' });
   }
-  const remove=pathname.match(/^\/api\/manage\/releases\/([a-f0-9-]+)$/i);
-  if(remove && req.method==='DELETE') {
+  if(edit && req.method==='DELETE') {
     const db=fs.existsSync(releaseOverridesFile)?JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')):{additions:[],changes:{},removed:[]};
-    if(!getPublicReleases().some(item=>item.id===remove[1])) return sendJson(res,404,{message:'Подію не знайдено.'});
-    db.additions=db.additions.filter(item=>item.id!==remove[1]); delete db.changes[remove[1]]; if(seededReleases.some(item=>item.id===remove[1])&&!db.removed.includes(remove[1])) db.removed.push(remove[1]);
-    saveJsonAtomically(releaseOverridesFile,db); return sendJson(res,200,{message:'Подію видалено.'});
+    const original = getPublicReleases().find(item => item.id === edit[1]);
+    if (!original) return sendJson(res, 404, { message: 'Подію не знайдено.' });
+    db.additions=db.additions.filter(item=>item.id!==edit[1]); delete db.changes[edit[1]]; if(seededReleases.some(item=>item.id===edit[1])&&!db.removed.includes(edit[1])) db.removed.push(edit[1]);
+    saveJsonAtomically(releaseOverridesFile, db);
+    checkReleaseSchedule(original, null, account.id);
+    return sendJson(res, 200, { message: 'Подію видалено.' });
   }
   return sendJson(res,405,{message:'Метод не підтримується.'});
 }
@@ -605,7 +733,16 @@ function readJson(req) {
 }
 
 function readRaw(req,limit) {
-  return new Promise((resolve,reject)=>{const chunks=[];let size=0;req.on('data',chunk=>{size+=chunk.length;if(size>limit){reject(new Error('FILE_TOO_LARGE'));req.destroy();return;}chunks.push(chunk);});req.on('end',()=>resolve(Buffer.concat(chunks)));req.on('error',reject);});
+  return new Promise((resolve,reject)=>{
+    const chunks=[];let size=0;let tooLarge=false;
+    req.on('data',chunk=>{
+      size+=chunk.length;
+      if(size>limit){tooLarge=true;chunks.length=0;req.resume();return;}
+      if(!tooLarge)chunks.push(chunk);
+    });
+    req.on('end',()=>tooLarge?reject(new Error('FILE_TOO_LARGE')):resolve(Buffer.concat(chunks)));
+    req.on('error',reject);
+  });
 }
 
 function publicUser(user) {
@@ -641,26 +778,39 @@ async function handleTrailer(req, res, id) {
   if (req.method === 'POST') {
     const mime=req.headers['content-type'];
     const ext=mime==='video/mp4'?'.mp4':mime==='video/webm'?'.webm':'';
-    const length=Number(req.headers['content-length']||0);
     if(!ext)return sendJson(res,400,{message:'Завантажте відео у форматі MP4 або WebM.'});
-    if(length<1||length>MAX_TRAILER_BYTES)return sendJson(res,400,{message:'Файл має бути до 100 МБ.'});
+    const declaredLength=req.headers['content-length'];
+    if(declaredLength!==undefined){
+      const length=Number(declaredLength);
+      if(!Number.isSafeInteger(length)||length<1)return sendJson(res,400,{message:'Файл порожній або має некоректний розмір.'});
+      if(length>MAX_TRAILER_BYTES)return sendJson(res,413,{message:'Файл має бути до 100 МБ.'});
+    }
+    let filePath = '';
     try {
       const bytes=await readRaw(req,MAX_TRAILER_BYTES);
       if(!bytes.length)return sendJson(res,400,{message:'Файл порожній.'});
       const validSignature=ext==='.mp4'?(bytes.length>11&&bytes.toString('ascii',4,8)==='ftyp'):(bytes.length>4&&bytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])));
       if(!validSignature)return sendJson(res,400,{message:'Вміст файлу не відповідає формату MP4 або WebM.'});
       fs.mkdirSync(videosDir,{recursive:true});
-      const fileName=`${crypto.randomUUID()}${ext}`; fs.writeFileSync(path.join(videosDir,fileName),bytes,{flag:'wx',mode:0o600});
-      const overrides=getCatalogOverrides(); const previous=overrides[id]; const isFirstTrailer=!previous;
+      const fileName=`${crypto.randomUUID()}${ext}`; filePath=path.join(videosDir,fileName); fs.writeFileSync(filePath,bytes,{flag:'wx',mode:0o600});
+      const overrides=getCatalogOverrides(); const previous=Object.hasOwn(overrides, id) ? overrides[id] : item.trailerUrl;
       const trailerUrl=`/api/trailers/${fileName}`; overrides[id]=trailerUrl; saveJsonAtomically(catalogOverridesFile,overrides);
       removeStoredTrailer(previous);
-      if(isFirstTrailer){try{notifyTrailerReviewers(item,`trailer-added:${id}`,account.id);}catch(error){console.error('Trailer notification creation failed:',error.message);}}
+      if (!previous) {
+        try { notifyTrailerFollowers(item, account.id); }
+        catch (error) { console.error('Trailer notification creation failed:', error.message); }
+      }
       return sendJson(res,201,{trailerUrl,message:'Відео завантажено.'});
-    } catch(error){return sendJson(res,error.message==='FILE_TOO_LARGE'?413:500,{message:error.message==='FILE_TOO_LARGE'?'Файл перевищує ліміт 100 МБ.':'Не вдалося завантажити трейлер.'});}
+    } catch(error){
+      if(filePath)try{fs.unlinkSync(filePath);}catch{}
+      return sendJson(res,error.message==='FILE_TOO_LARGE'?413:500,{message:error.message==='FILE_TOO_LARGE'?'Файл перевищує ліміт 100 МБ.':'Не вдалося завантажити трейлер.'});
+    }
   }
   if (req.method !== 'PUT') return sendJson(res, 405, { message: 'Метод не підтримується.' });
+  let payload;
+  try { payload = await readJson(req); }
+  catch { return sendJson(res, 400, { message: 'Надішліть коректне JSON-посилання на трейлер.' }); }
   try {
-    const payload = await readJson(req);
     const rawUrl = typeof payload.trailerUrl === 'string' ? payload.trailerUrl.trim() : '';
     let parsedUrl; let savedUrl = '';
     try { parsedUrl = new URL(rawUrl); } catch {}
@@ -677,13 +827,12 @@ async function handleTrailer(req, res, id) {
     }
     if (!savedUrl) return sendJson(res, 400, { message: 'Вставте HTTPS-посилання на YouTube або пряме посилання на MP4/WebM.' });
     const overrides = getCatalogOverrides();
-    const previous=overrides[id];
-    const isFirstTrailer = !overrides[id];
+    const previous = Object.hasOwn(overrides, id) ? overrides[id] : item.trailerUrl;
     overrides[id] = savedUrl;
     saveJsonAtomically(catalogOverridesFile, overrides);
     if(previous!==savedUrl)removeStoredTrailer(previous);
-    if (isFirstTrailer) {
-      try { notifyTrailerReviewers(item, `trailer-added:${id}`, account.id); }
+    if (!previous) {
+      try { notifyTrailerFollowers(item, account.id); }
       catch (error) { console.error('Trailer notification creation failed:', error.message); }
     }
     return sendJson(res, 200, { trailerUrl: savedUrl, message: 'Трейлер збережено.' });
@@ -691,16 +840,42 @@ async function handleTrailer(req, res, id) {
 }
 
 async function handleAdmin(req, res, pathname) {
-  const account = requireRole(req, res, ['admin'], 'Керування ролями доступне лише адміністратору.');
+  const account = requireRole(req, res, ['admin'], 'Ця дія доступна лише адміністратору.');
   if (!account) return;
+  if (pathname === '/api/admin/announcements') {
+    if (req.method !== 'POST') return sendJson(res, 405, { message: 'Метод не підтримується.' });
+    let payload;
+    try { payload = await readJson(req); }
+    catch { return sendJson(res, 400, { message: 'Некоректна форма.' }); }
+    if (!requireRole(req, res, ['admin'], 'Ця дія доступна лише адміністратору.')) return;
+    const { requestId } = payload;
+    const fields = [['subject', 100], ['subjectEn', 100], ['message', 600], ['messageEn', 600]];
+    if (typeof requestId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requestId) ||
+        fields.some(([key, max]) => typeof payload[key] !== 'string' || !payload[key].trim() || payload[key].trim().length > max)) {
+      return sendJson(res, 400, { message: 'Заповніть заголовок і текст обома мовами. Заголовок — до 100 символів, текст — до 600.' });
+    }
+    const details = Object.fromEntries(fields.map(([key]) => [key, payload[key].trim()]));
+    const eventKey = `site-update:${requestId}`;
+    const existing = getNotifications().filter(entry => entry.eventKey === eventKey);
+    if (existing.length) {
+      if (fields.some(([key]) => existing[0][key] !== details[key])) {
+        return sendJson(res, 409, { message: 'Це оголошення вже опубліковано з іншим текстом.' });
+      }
+      return sendJson(res, 200, { recipientCount: existing.length });
+    }
+    const recipientCount = addNotifications(getUsers().map(user => user.id), { ...details, eventKey, kind: 'site-update' });
+    return sendJson(res, 201, { recipientCount });
+  }
   if (req.method === 'GET' && pathname === '/api/admin/users') {
     return sendJson(res, 200, { users: getUsers().map(publicUser).sort((a, b) => a.name.localeCompare(b.name, 'uk')) });
   }
   const match = pathname.match(/^\/api\/admin\/users\/([a-f0-9-]{36})\/role$/i);
   if (!match || req.method !== 'PATCH') return sendJson(res, 404, { message: 'Маршрут не знайдено.' });
+  let payload;
+  try { payload = await readJson(req); }
+  catch { return sendJson(res, 400, { message: 'Надішліть коректні дані ролі.' }); }
+  if (!['user', 'producer'].includes(payload.role)) return sendJson(res, 400, { message: 'Можна призначити лише роль користувача або продюсера.' });
   try {
-    const payload = await readJson(req);
-    if (!['user', 'producer'].includes(payload.role)) return sendJson(res, 400, { message: 'Можна призначити лише роль користувача або продюсера.' });
     const users = getUsers();
     const user = users.find(entry => entry.id === match[1]);
     if (!user) return sendJson(res, 404, { message: 'Акаунт не знайдено.' });
@@ -848,9 +1023,11 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'PATCH' && pathname === '/api/auth/settings') {
     const account = currentUser(req);
     if (!account) return sendJson(res, 401, { message: 'Увійдіть, щоб зберегти налаштування.' });
+    let settings;
+    try { settings = await readJson(req); }
+    catch { return sendJson(res, 400, { message: 'Надішліть коректні налаштування.' }); }
+    if (typeof settings.showRatings !== 'boolean' || typeof settings.reducedMotion !== 'boolean') return sendJson(res, 400, { message: 'Некоректні налаштування.' });
     try {
-      const settings = await readJson(req);
-      if (typeof settings?.showRatings !== 'boolean' || typeof settings?.reducedMotion !== 'boolean') return sendJson(res, 400, { message: 'Некоректні налаштування.' });
       const users = getUsers();
       const user = users.find(item => item.id === account.id);
       user.settings = { showRatings: settings.showRatings, reducedMotion: settings.reducedMotion };
@@ -935,7 +1112,7 @@ http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/notifications' || url.pathname === '/api/notifications/read-all' || url.pathname === '/api/notifications/subscriptions' || /^\/api\/notifications\/subscriptions\/[a-z0-9-]{1,80}$/i.test(url.pathname) || /^\/api\/notifications\/[a-f0-9-]{36}\/read$/i.test(url.pathname)) return await handleNotifications(req, res, url.pathname);
   if (url.pathname === '/api/watchlist' || /^\/api\/watchlist\/[a-z0-9-]{1,80}$/i.test(url.pathname)) return await handleWatchlist(req, res, url.pathname);
-  if (url.pathname === '/api/admin/users' || /^\/api\/admin\/users\/[a-f0-9-]{36}\/role$/i.test(url.pathname)) return await handleAdmin(req, res, url.pathname);
+  if (url.pathname === '/api/admin/announcements' || url.pathname === '/api/admin/users' || /^\/api\/admin\/users\/[a-f0-9-]{36}\/role$/i.test(url.pathname)) return await handleAdmin(req, res, url.pathname);
   if (url.pathname === '/api/title-ratings') return await handleTitleRatings(req, res);
   const publicTitleReviews = url.pathname.match(/^\/api\/titles\/([a-z0-9-]{1,80})\/reviews$/i);
   if (publicTitleReviews) return await handlePublicTitleReviews(req, res, publicTitleReviews[1]);
@@ -984,4 +1161,12 @@ http.createServer(async (req, res) => {
   } catch {
     sendJson(res, 500, { message: 'Сервер не зміг обробити запит. Спробуйте ще раз.' });
   }
-}).listen(port, () => console.log(`CinemaRate is running at http://localhost:${port}`));
+}).listen(port, () => {
+  const checkReleases = () => {
+    try { deliverDueReleaseReminders(); }
+    catch (error) { console.error('Could not deliver release reminders:', error.message); }
+  };
+  checkReleases();
+  setInterval(checkReleases, 60_000).unref();
+  console.log(`CinemaRate is running at http://localhost:${port}`);
+});

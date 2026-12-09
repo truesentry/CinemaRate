@@ -15,7 +15,7 @@
   const linkItems=[
     ['profile.html','profile','Мій профіль'],
     ['watchlist.html','watchlist','Мій список перегляду'],
-    ['profile.html#my-reviews','ratings','Мої оцінки'],
+    ['profile.html#ratings-summary','ratings','Мої оцінки'],
     ['profile.html#my-reviews','reviews','Мої відгуки'],
     ['profile.html#settings','settings','Налаштування акаунта']
   ];

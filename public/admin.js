@@ -82,6 +82,7 @@ async function loadAdmin() {
     }
     document.querySelector('#content-manager').hidden = false;
     if (user.role === 'admin') {
+      document.querySelector('#admin-announcements').hidden = false;
       document.querySelector('#admin-role-manager').hidden = false;
       const { users } = await api('/api/admin/users');
       usersHost.replaceChildren(...users.map(entry => renderUser(entry, user.id)));
@@ -233,6 +234,53 @@ async function loadManagedReleases(){
     row.append(title,date,market,edit,remove);host.append(row);
   }
 }
-document.addEventListener('cinemarate:language',()=>loadManagedReleases().catch(error=>{statusLine.textContent=error.message;}));
+document.addEventListener('cinemarate:language', () => {
+  if (!document.querySelector('#content-manager').hidden) {
+    loadManagedReleases().catch(error => { statusLine.textContent = error.message; });
+  }
+});
+
+const announcementForm = document.querySelector('#announcement-form');
+let announcementDraft;
+announcementForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = announcementForm.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  const feedback = document.querySelector('#announcement-feedback');
+  const translate = value => window.CinemaI18n?.translate(value) || value;
+  const fields = Object.fromEntries([...new FormData(announcementForm)].map(([name, value]) => [name, value.trim()]));
+  if (Object.values(fields).some(value => !value)) {
+    feedback.textContent = translate('Заповніть заголовок і текст обома мовами.');
+    return;
+  }
+  if (!window.confirm(translate('Опублікувати це оновлення для всіх користувачів?'))) return;
+
+  const fingerprint = JSON.stringify(fields);
+  if (announcementDraft?.fingerprint !== fingerprint) {
+    announcementDraft = { fingerprint, requestId: crypto.randomUUID() };
+  }
+  const controls = [...announcementForm.elements];
+  controls.forEach(control => { control.disabled = true; });
+  announcementForm.setAttribute('aria-busy', 'true');
+  feedback.textContent = translate('Публікуємо оновлення…');
+  try {
+    const { recipientCount } = await api('/api/admin/announcements', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...fields, requestId: announcementDraft.requestId })
+    });
+    announcementForm.reset();
+    announcementDraft = undefined;
+    window.dispatchEvent(new Event('cinemarate:notifications-changed'));
+    feedback.textContent = window.CinemaI18n?.language === 'en'
+      ? `Update published. Recipients: ${recipientCount}.`
+      : `Оновлення опубліковано. Отримувачів: ${recipientCount}.`;
+  } catch (error) {
+    feedback.textContent = translate(error.message || 'Не вдалося опублікувати оновлення.');
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+    announcementForm.removeAttribute('aria-busy');
+  }
+});
 
 loadAdmin();

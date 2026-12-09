@@ -10,13 +10,20 @@
   let reminderIds = new Set();
   let reminderLoad;
   function getReminderState() {
-    if (!reminderLoad) reminderLoad = fetch('/api/auth/me').then(response => {
-      if (!response.ok) throw new Error('auth');
-      return response.json();
-    }).then(({ user }) => {
-      if (!user) return false;
-      return fetch('/api/notifications/subscriptions').then(response => response.ok ? response.json() : { eventIds: [] }).then(data => { reminderIds = new Set(data.eventIds || []); return true; });
-    }).catch(() => false);
+    if (reminderLoad) return reminderLoad;
+    const pending = (async () => {
+      const response = await fetch('/api/notifications/subscriptions', { cache: 'no-store' });
+      if (response.status === 401) return false;
+      if (!response.ok) throw new Error(localized('reminderError'));
+      const { eventIds } = await response.json();
+      if (reminderLoad !== pending) return getReminderState();
+      reminderIds = new Set(eventIds);
+      return true;
+    })().catch(error => {
+      if (reminderLoad === pending) reminderLoad = undefined;
+      throw error;
+    });
+    reminderLoad = pending;
     return reminderLoad;
   }
   const localeKey=()=>window.CinemaI18n?.language==='en'?'en':'uk';
@@ -37,11 +44,12 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'release-reminder-button';
+    button.dataset.releaseReminder = event.id;
     button.textContent = reminderLabel(false);
     button.setAttribute('aria-pressed', 'false');
     getReminderState().then(signedIn => {
       if (signedIn && reminderIds.has(event.id)) { button.textContent = reminderLabel(true); button.setAttribute('aria-pressed', 'true'); }
-    });
+    }).catch(() => {});
     button.addEventListener('click', async () => {
       button.disabled = true;
       try {
@@ -49,11 +57,16 @@
         if (!signedIn) { location.href = '/?auth=login&next=calendar'; return; }
         const subscribed = reminderIds.has(event.id);
         const response = await fetch(`/api/notifications/subscriptions/${encodeURIComponent(event.id)}`, { method: subscribed ? 'DELETE' : 'PUT' });
+        if (response.status === 401) { location.href = '/?auth=login&next=calendar'; return; }
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || localized('reminderError'));
         if (result.subscribed) reminderIds.add(event.id); else reminderIds.delete(event.id);
-        button.textContent = reminderLabel(result.subscribed);
-        button.setAttribute('aria-pressed', String(result.subscribed));
+        for (const control of document.querySelectorAll('[data-release-reminder]')) {
+          if (control.dataset.releaseReminder !== event.id) continue;
+          control.textContent = reminderLabel(result.subscribed);
+          control.setAttribute('aria-pressed', String(result.subscribed));
+          control.removeAttribute('title');
+        }
       } catch (error) { button.title = error.message; button.textContent = localized('retry'); }
       finally { button.disabled = false; }
     });
