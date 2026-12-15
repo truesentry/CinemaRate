@@ -1,5 +1,32 @@
 (() => {
   const words={
+    'Підтримати CinemaRate':'Support CinemaRate',
+    'Історія підтримки':'Support history',
+    'Разовий внесок':'One-time contribution',
+    'Допоможи нам розвивати каталог, календар прем’єр і кінощоденник.':'Help us improve the catalog, release calendar and movie diary.',
+    'Вибери суму':'Choose an amount',
+    'Сума у гривнях':'Amount in Ukrainian hryvnias',
+    'Від 1 до 10 000 грн':'From 1 to 10,000 UAH',
+    'Перейти до оплати':'Continue to payment',
+    'Реквізити картки вводиш на сторінці monobank.':'Enter your card details on the monobank checkout page.',
+    'Оплата тимчасово недоступна. Спробуй пізніше.':'Payments are temporarily unavailable. Please try again later.',
+    'Введи суму від 1 до 10 000 грн, до двох цифр після коми.':'Enter an amount from 1 to 10,000 UAH with up to two decimal places.',
+    'Створюємо рахунок…':'Creating invoice…',
+    'Не вдалося створити рахунок. Спробуй ще раз.':'Could not create the invoice. Please try again.',
+    'Забагато спроб. Спробуй за 15 хвилин.':'Too many attempts. Try again in 15 minutes.',
+    'Перевіряємо оплату…':'Checking payment…',
+    'Очікуємо на підтвердження банку':'Waiting for bank confirmation',
+    'Оплату підтверджено':'Payment confirmed',
+    'Дякуємо за підтримку!':'Thank you for your support!',
+    'Оплату відхилено':'Payment declined',
+    'Час на оплату минув':'Invoice expired',
+    'Платіж повернено':'Payment reversed',
+    'Не вдалося перевірити платіж. Перевір статус перед повторною оплатою.':'Could not verify the payment. Check the status before paying again.',
+    'Рахунок недоступний. Перевір, чи ти у своєму акаунті.':'Invoice unavailable. Check that you are signed in to the right account.',
+    'Перевірити статус':'Check status',
+    'Повернутися до форми':'Back to the form',
+    'На головну':'Back to home',
+    'Тут з’являться твої останні внески.':'Your recent contributions will appear here.',
     'Оновлення сайту':'Site update','Зміна дати':'Release schedule','Новий трейлер':'New trailer','Реліз':'Release',
     'Оголошення з’явиться у сповіщеннях усіх зареєстрованих користувачів.':'The announcement will appear in the inbox of every registered user.',
     'Заголовок українською':'Ukrainian headline','Заголовок англійською':'English headline',
@@ -303,6 +330,7 @@
     'Релізи вибраного дня':'Releases on selected day'
   });
   const keyed={
+    support:'Підтримати CinemaRate',
     watchlistAdded:'Тайтл додано до списку перегляду.',watchlistRemoved:'Тайтл прибрано зі списку перегляду.',language:'Мова',accountMenu:'Меню акаунта',profile:'Мій профіль',watchlist:'Мій список перегляду',ratings:'Мої оцінки',reviews:'Мої відгуки',settings:'Налаштування акаунта',management:'Керування',signIn:'Увійти',signOut:'Вийти',joined:'У CinemaRate з',accountLabel:'АКАУНТ CINEMARATE',logoutTitle:'Вийти з акаунта?',logoutQuestion:'Ви впевнені, що хочете вийти з акаунта?',staySignedIn:'Ні, залишитися',confirmSignOut:'Так, вийти',logoutFailed:'Не вдалося вийти. Спробуйте ще раз.'
   };
   const originalText=new WeakMap();

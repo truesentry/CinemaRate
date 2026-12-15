@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Підтримати CinemaRate</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="redesign.css">
+  <link rel="stylesheet" href="support.css">
+</head>
+<body class="profile-page support-page">
+  <header class="header profile-header">
+    <a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a>
+    <a class="header-catalog" href="index.html#popular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Каталог</span></a>
+    <div data-header-search class="header-search-slot"></div>
+    <div class="header-actions"><a id="header-account" class="login" href="/?auth=login">Увійти</a></div>
+  </header>
+  <main class="support-main">
+    <section class="support-ticket" aria-labelledby="support-title">
+      <div class="support-intro">
+        <p class="eyebrow">Разовий внесок</p>
+        <h1 id="support-title">Підтримати CinemaRate</h1>
+        <p>Допоможи нам розвивати каталог, календар прем’єр і кінощоденник.</p>
+      </div>
+      <div class="support-checkout">
+        <form id="support-form" novalidate hidden>
+          <fieldset>
+            <legend>Вибери суму</legend>
+            <div class="support-presets">
+              <button type="button" data-amount="50" aria-pressed="false">50 ₴</button>
+              <button type="button" data-amount="100" aria-pressed="true">100 ₴</button>
+              <button type="button" data-amount="200" aria-pressed="false">200 ₴</button>
+              <button type="button" data-amount="500" aria-pressed="false">500 ₴</button>
+            </div>
+            <label class="support-amount">
+              <input id="amount" type="text" inputmode="decimal" autocomplete="off" value="100"
+                     aria-label="Сума у гривнях" aria-describedby="range support-error" required>
+              <span aria-hidden="true">₴</span>
+            </label>
+            <small id="range">Від 1 до 10 000 грн</small>
+            <button class="primary-button" type="submit" disabled>
+              <span id="submit-label">Перейти до оплати</span><span aria-hidden="true">↗</span>
+            </button>
+          </fieldset>
+          <p id="support-error" role="alert"></p>
+          <p class="support-hint">Реквізити картки вводиш на сторінці monobank.</p>
+        </form>
+        <div id="receipt" hidden>
+          <div role="status" aria-live="polite">
+            <strong id="receipt-amount"></strong>
+            <h2 id="receipt-status">Перевіряємо оплату…</h2>
+            <p id="receipt-thanks" hidden>Дякуємо за підтримку!</p>
+          </div>
+          <button id="recheck" type="button" class="primary-button" hidden>Перевірити статус</button>
+          <a id="back-to-form" class="secondary-button" href="support.html" hidden>Повернутися до форми</a>
+          <a class="see-all" href="index.html">На головну <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+    <section id="history" aria-labelledby="history-title" hidden>
+      <h2 id="history-title">Історія підтримки</h2>
+      <p id="no-payments" hidden>Тут з’являться твої останні внески.</p>
+      <ul id="payments"></ul>
+    </section>
+  </main>
+  <footer class="footer">
+    <a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a>
+    <p><a href="calendar.html">Календар прем’єр</a> · <a href="index.html#popular">Каталог</a></p>
+    <span>© 2026 CinemaRate</span>
+  </footer>
+  <script src="i18n.js"></script>
+  <script src="preferences.js"></script>
+  <script src="catalog-data.js"></script>
+  <script src="catalog-search.js"></script>
+  <script src="header-search.js"></script>
+  <script src="search-suggestions.js"></script>
+  <script src="header-notifications.js"></script>
+  <script src="account-menu.js"></script>
+  <script src="support.js"></script>
+</body>
+</html>

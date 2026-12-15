@@ -8,6 +8,7 @@ const seededReleases = require('./public/release-data');
 const avatarStorage = require('./avatar-storage');
 const titleCoverStorage = require('./title-cover-storage');
 const titleStillsStorage = require('./title-stills-storage');
+const { createSupportPayments } = require('./monobank');
 
 const port = process.env.PORT || 3000;
 const publicDir = path.join(__dirname, 'public');
@@ -25,6 +26,47 @@ const MAX_TRAILER_BYTES = 100 * 1024 * 1024;
 const notificationsFile = path.join(dataDir, 'notifications.json');
 const authTokensFile = path.join(dataDir, 'auth-tokens.json');
 const authRequestLimits = new Map();
+const support = createSupportPayments({
+  dataDir, saveJsonAtomically, token: process.env.MONO_TOKEN?.trim(),
+  origin: process.env.NODE_ENV === 'production' ? process.env.APP_ORIGIN : appOrigin()
+});
+
+async function handleSupport(req, res, pathname) {
+  const fail = (code, error) => sendJson(res, code, { error });
+  try {
+    if (pathname === '/api/support/webhook') {
+      if (req.method !== 'POST') return fail(405, 'method');
+      const raw = await readRaw(req, 65536);
+      const code = await support.webhook(raw, req.headers['x-sign']);
+      return sendJson(res, code, { received: code === 200 });
+    }
+
+    const userId = currentUser(req)?.id || null;
+    if (pathname === '/api/support') {
+      if (req.method === 'GET') {
+        return sendJson(res, 200, { enabled: support.enabled, payments: support.history(userId) });
+      }
+      if (req.method !== 'POST') return fail(405, 'method');
+      if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return fail(415, 'invalid');
+      if (req.headers['sec-fetch-site'] === 'cross-site') return fail(403, 'invalid');
+      const input = await readJson(req).catch(() => null);
+      if (!input) return fail(400, 'invalid');
+      const { code, ...result } = await support.start(userId, input, () =>
+        consumeAuthLimit('support:' + (userId || req.socket.remoteAddress), 12));
+      return sendJson(res, code, result);
+    }
+    const match = pathname.match(/^\/api\/support\/([a-f0-9-]{36})$/);
+    if (!match) return fail(404, 'missing');
+    if (req.method !== 'GET') return fail(405, 'method');
+    const payment = await support.status(match[1], userId);
+    return payment ? sendJson(res, 200, payment) : fail(404, 'missing');
+  } catch (error) {
+    if (error.message === 'FILE_TOO_LARGE') return fail(413, 'invalid');
+    if (/^Monobank HTTP \d{3}$/.test(error.message)) console.warn(error.message);
+    return fail(502, 'bank');
+  }
+}
+
 function getReviews() {
   ensureDataStore();
   return fs.existsSync(reviewsFile) ? JSON.parse(fs.readFileSync(reviewsFile, 'utf8')) : [];
@@ -1071,6 +1113,9 @@ async function handleApi(req, res, pathname) {
 http.createServer(async (req, res) => {
   try {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  if (url.pathname === '/api/support' || url.pathname.startsWith('/api/support/')) {
+    return await handleSupport(req, res, url.pathname);
+  }
   if (req.method === 'GET' && url.pathname === '/catalog-data.js') {
     const payload = JSON.stringify(getPublicCatalog()).replace(/</g, '\\u003c');
     res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });

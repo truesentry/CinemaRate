@@ -168,6 +168,8 @@ html { scroll-padding-top:80px; }
 .news-page-grid .news-card { min-height:220px; padding:21px; border-radius:9px; transition:transform .2s,border-color .2s,background .2s; }
 .news-page-grid .news-card:hover { transform:translateY(-3px); border-color:#d8ff5445; background:#1c1c1f; }
 .footer p a:hover { color:var(--accent); }
+.footer .footer-support { color:var(--accent); font-size:14px; font-weight:600; }
+.footer-support:hover { text-decoration:underline; text-underline-offset:4px; }
 .auth-dialog [hidden] { display:none!important; }
 .auth-dialog form { display:grid; gap:1px; }
 .form-field input,.review-field input,.review-field select,.review-field textarea,.community-field input,.community-field textarea { box-sizing:border-box; width:100%; min-width:0; }

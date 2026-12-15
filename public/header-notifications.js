@@ -2,6 +2,13 @@
   const header = document.querySelector('.header');
   if (!header) return;
   const footer=document.querySelector('.footer');
+  if (footer && !location.pathname.endsWith('/support.html')) {
+    const support = document.createElement('a');
+    support.className = 'footer-support';
+    support.href = 'support.html';
+    support.textContent = 'Підтримати CinemaRate';
+    footer.querySelector('.brand')?.after(support);
+  }
   if(footer){const destinations=[['top.html','Топ 250',footer.querySelector('a[href="top.html"]')],['/?auth=login&next=watchlist','Список перегляду',footer.querySelector('a[href="watchlist.html"],a[href*="next=watchlist"]')]];const missing=destinations.filter(([, ,exists])=>!exists);if(missing.length){const links=document.createElement('p');links.className='footer-site-links';missing.forEach(([href,label],index)=>{if(index){const separator=document.createElement('span');separator.setAttribute('aria-hidden','true');separator.textContent=' · ';links.append(separator);}const anchor=document.createElement('a');anchor.href=href;anchor.textContent=label;links.append(anchor);});footer.append(links);}}
   const actions = header.querySelector('.header-actions') || document.createElement('div');
   if (!actions.classList.contains('header-actions')) { actions.className='header-actions';header.append(actions); }

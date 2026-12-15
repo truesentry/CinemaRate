@@ -17,6 +17,7 @@
     ['watchlist.html','watchlist','Мій список перегляду'],
     ['profile.html#ratings-summary','ratings','Мої оцінки'],
     ['profile.html#my-reviews','reviews','Мої відгуки'],
+    ['support.html','support','Підтримати CinemaRate'],
     ['profile.html#settings','settings','Налаштування акаунта']
   ];
   const linkElements=[];
