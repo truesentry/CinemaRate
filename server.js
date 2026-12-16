@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { cleanName, validEmail, passwordError, normalizeTrailer, isRealReleaseDate, validateManagedTitle, validateRelease } = require('./public/form-validation');
 const reviewValidation = require('./public/review-validation');
 const catalog = require('./public/catalog-data');
 const seededReleases = require('./public/release-data');
@@ -496,7 +497,13 @@ function takeAuthToken(raw, purpose) {
   if (index < 0) return null;
   const [record] = tokens.splice(index, 1); saveJsonAtomically(authTokensFile, tokens); return record;
 }
-function invalidateSessions(userId) {
+function invalidateAccountAccess(userId) {
+  // A link sent before a password or address change must not change the account again.
+  if (fs.existsSync(authTokensFile)) {
+    const tokens = JSON.parse(fs.readFileSync(authTokensFile, 'utf8'));
+    const remaining = tokens.filter(record => record.userId !== userId);
+    if (remaining.length !== tokens.length) saveJsonAtomically(authTokensFile, remaining);
+  }
   for (const [token, session] of sessions) if (session.user.id === userId) sessions.delete(token);
 }
 function appOrigin(req) {
@@ -537,42 +544,9 @@ function getPublicReleases(titles = new Map(getPublicCatalog().map(item => [item
   return [...events, ...additions].map(event => ({ ...event, type: titles.get(event.titleId)?.type || event.type }));
 }
 
-function isRealReleaseDate(value) {
-  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
-  const [year,month,day]=value.split('-').map(Number);const date=new Date(Date.UTC(year,month-1,day));
-  return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day;
-}
-
 function removeStoredTrailer(url) {
   const match=typeof url==='string'&&url.match(/^\/api\/trailers\/([a-f0-9-]{36}\.(?:mp4|webm))$/i);
   if(match)try{fs.unlinkSync(path.join(videosDir,match[1]));}catch{}
-}
-
-function validateManagedTitle(input) {
-  const value = {
-    title: typeof input.title === 'string' ? input.title.trim() : '',
-    ukTitle: typeof input.ukTitle === 'string' ? input.ukTitle.trim() : '',
-    type: input.type,
-    year: Number(input.year),
-    genre: typeof input.genre === 'string' ? input.genre.trim() : '',
-    description: typeof input.description === 'string' ? input.description.trim() : '',
-    source: typeof input.source === 'string' ? input.source.trim() : '',
-    creditsLabel: typeof input.creditsLabel === 'string' ? input.creditsLabel.trim() : '',
-    descriptionEn: typeof input.descriptionEn === 'string' ? input.descriptionEn.trim() : '',
-    credits: Array.isArray(input.credits) ? input.credits.map(name => typeof name === 'string' ? name.trim() : '') : []
-  };
-  const errors = {};
-  if (value.title.length < 2 || value.title.length > 120) errors.title = 'Оригінальна назва: 2–120 символів.';
-  if (value.ukTitle.length < 2 || value.ukTitle.length > 120) errors.ukTitle = 'Українська назва: 2–120 символів.';
-  if (!['movie','series','anime'].includes(value.type)) errors.type = 'Оберіть тип тайтлу.';
-  if (!Number.isInteger(value.year) || value.year < 1888 || value.year > new Date().getFullYear()+10) errors.year = 'Перевірте рік.';
-  if (value.genre.length < 2 || value.genre.length > 60) errors.genre = 'Жанр: 2–60 символів.';
-  if (value.description.length < 20 || value.description.length > 1200) errors.description = 'Опис: 20–1200 символів.';
-  if (value.descriptionEn.length < 20 || value.descriptionEn.length > 1200) errors.descriptionEn = 'Англійський опис: 20–1200 символів.';
-  if (value.source.length > 2048 || (value.source && !/^https:\/\//i.test(value.source))) errors.source = 'Джерело має бути посиланням HTTPS.';
-  if (value.creditsLabel.length > 80) errors.creditsLabel = 'Підпис учасників: до 80 символів.';
-  if (value.credits.length > 30 || value.credits.some(name => name.length < 1 || name.length > 100)) errors.credits = 'Додайте до 30 імен, кожне до 100 символів.';
-  return {value,errors};
 }
 
 async function handleContentManagement(req,res,pathname) {
@@ -580,7 +554,7 @@ async function handleContentManagement(req,res,pathname) {
   if (!account) return;
   if (pathname === '/api/manage/titles' && req.method === 'GET') return sendJson(res, 200, { titles: getPublicCatalog() });
   if (pathname === '/api/manage/titles' && req.method === 'POST') {
-    let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
+    let payload; try { payload=await readJson(req, 32768); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
     const {value,errors}=validateManagedTitle(payload);
     if (Object.keys(errors).length) return sendJson(res,400,{message:'Перевірте поля форми.',errors});
     const id=crypto.randomUUID().replace(/-/g,'');
@@ -658,7 +632,7 @@ async function handleContentManagement(req,res,pathname) {
   }
   const titleEdit = pathname.match(/^\/api\/manage\/titles\/([a-z0-9-]{1,80})$/i);
   if (titleEdit && req.method === 'PATCH') {
-    let payload; try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректна форма.' }); }
+    let payload; try { payload = await readJson(req, 32768); } catch { return sendJson(res, 400, { message: 'Некоректна форма.' }); }
     const current = getPublicCatalog().find(item => item.id === titleEdit[1]);
     if (!current) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
     const { value, errors } = validateManagedTitle(payload);
@@ -677,14 +651,12 @@ async function handleContentManagement(req,res,pathname) {
   if (pathname === '/api/manage/releases' && req.method === 'GET') return sendJson(res,200,{releases:getPublicReleases(),titles:getPublicCatalog().map(({id,title,ukTitle,type})=>({id,title,ukTitle,type}))});
   if (pathname === '/api/manage/releases' && req.method === 'POST') {
     let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
-    const title=getPublicCatalog().find(item=>item.id===payload.titleId);
-    const hasDate=typeof payload.date==='string'&&payload.date.length>0, hasMonth=typeof payload.month==='string'&&payload.month.length>0;
-    const exact=hasDate&&isRealReleaseDate(payload.date);
-    const monthOnly=hasMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(payload.month);
-    let sourceValid=false; try { const u=new URL(payload.sourceUrl); sourceValid=['http:','https:'].includes(u.protocol); } catch {}
-    if (!title || hasDate===hasMonth || (hasDate&&!exact) || (hasMonth&&!monthOnly) || !['UA','WORLDWIDE','JP','UNSPECIFIED'].includes(payload.market) || !['movie','series','anime'].includes(title.type) || typeof payload.eventLabel!=='string' || payload.eventLabel.trim().length<3 || payload.eventLabel.length>80 || typeof payload.eventLabelEn!=='string' || payload.eventLabelEn.trim().length<3 || payload.eventLabelEn.length>80 || typeof payload.platform!=='string' || payload.platform.trim().length<1 || payload.platform.length>100 || typeof payload.platformEn!=='string' || payload.platformEn.trim().length<1 || payload.platformEn.length>100 || !sourceValid) return sendJson(res,400,{message:'Перевірте тайтл, дату, регіон, назви події й платформи обома мовами та HTTP/HTTPS джерело.'});
+    const { value, errors } = validateRelease(payload);
+    const title = getPublicCatalog().find(item => item.id === value.titleId);
+    if (!title) errors.titleId = 'Оберіть тайтл.';
+    if (Object.keys(errors).length) return sendJson(res,400,{ message:'Перевірте поля форми.', errors });
     const db=fs.existsSync(releaseOverridesFile)?JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')):{additions:[],changes:{},removed:[]};
-    const event={id:crypto.randomUUID(),titleId:title.id,...(exact?{date:payload.date}:{month:payload.month}),type:title.type,eventLabel:payload.eventLabel.trim(),eventLabelEn:payload.eventLabelEn.trim(),market:payload.market,platform:payload.platform.trim(),platformEn:payload.platformEn.trim(),sourceUrl:payload.sourceUrl.trim()};
+    const event = { id:crypto.randomUUID(), ...value, type:title.type };
     db.additions.push(event);
     saveJsonAtomically(releaseOverridesFile, db);
     checkReleaseSchedule(null, event, account.id);
@@ -693,12 +665,14 @@ async function handleContentManagement(req,res,pathname) {
   const edit=pathname.match(/^\/api\/manage\/releases\/([a-z0-9-]{1,80})$/i);
   if (edit && req.method==='PATCH') {
     let payload; try { payload=await readJson(req); } catch { return sendJson(res,400,{message:'Некоректна форма.'}); }
-    const title=getPublicCatalog().find(item=>item.id===payload.titleId); const hasDate=typeof payload.date==='string'&&payload.date.length>0,hasMonth=typeof payload.month==='string'&&payload.month.length>0;const exact=hasDate&&isRealReleaseDate(payload.date);const monthOnly=hasMonth&&/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.month);
-    let sourceValid=false;try{const u=new URL(payload.sourceUrl);sourceValid=['http:','https:'].includes(u.protocol);}catch{}
-    if(!title||hasDate===hasMonth||(hasDate&&!exact)||(hasMonth&&!monthOnly)||!['UA','WORLDWIDE','JP','UNSPECIFIED'].includes(payload.market)||typeof payload.eventLabel!=='string'||payload.eventLabel.trim().length<3||payload.eventLabel.length>80||typeof payload.eventLabelEn!=='string'||payload.eventLabelEn.trim().length<3||payload.eventLabelEn.length>80||typeof payload.platform!=='string'||payload.platform.trim().length<1||payload.platform.length>100||typeof payload.platformEn!=='string'||payload.platformEn.trim().length<1||payload.platformEn.length>100||!sourceValid) return sendJson(res,400,{message:'Перевірте тайтл, дату, регіон, назви події й платформи обома мовами та HTTPS/HTTP джерело.'});
+    const { value, errors } = validateRelease(payload);
+    const title = getPublicCatalog().find(item => item.id === value.titleId);
+    if (!title) errors.titleId = 'Оберіть тайтл.';
+    if (Object.keys(errors).length) return sendJson(res,400,{ message:'Перевірте поля форми.', errors });
     const db=fs.existsSync(releaseOverridesFile)?JSON.parse(fs.readFileSync(releaseOverridesFile,'utf8')):{additions:[],changes:{},removed:[]};
     const original=getPublicReleases().find(item=>item.id===edit[1]); if(!original) return sendJson(res,404,{message:'Подію не знайдено.'});
-    const updated={...original,titleId:title.id,type:title.type,eventLabel:payload.eventLabel.trim(),eventLabelEn:payload.eventLabelEn.trim(),market:payload.market,platform:payload.platform.trim(),platformEn:payload.platformEn.trim(),sourceUrl:payload.sourceUrl.trim(),... (exact?{date:payload.date,month:undefined}:{date:undefined,month:payload.month})};
+    const updated = { ...original, ...value, type:title.type };
+    delete updated[value.date ? 'month' : 'date'];
     if(db.additions.some(item=>item.id===edit[1])) db.additions=db.additions.map(item=>item.id===edit[1]?updated:item); else db.changes[edit[1]]=updated;
     saveJsonAtomically(releaseOverridesFile, db);
     checkReleaseSchedule(original, updated, account.id);
@@ -764,7 +738,7 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function readJson(req) {
+function readJson(req, maxBytes = 10000) {
   return new Promise((resolve, reject) => {
     let body = '';
     let tooLarge = false;
@@ -773,7 +747,7 @@ function readJson(req) {
     req.on('data', chunk => {
       if (tooLarge) return;
       body += chunk;
-      if (Buffer.byteLength(body) > 10000) { tooLarge = true; body = ''; reject(new Error('Завеликий запит')); }
+      if (Buffer.byteLength(body) > maxBytes) { tooLarge = true; body = ''; reject(new Error('Завеликий запит')); }
     });
     req.on('end', () => {
       if (tooLarge) return;
@@ -866,20 +840,7 @@ async function handleTrailer(req, res, id) {
   try { payload = await readJson(req); }
   catch { return sendJson(res, 400, { message: 'Надішліть коректне JSON-посилання на трейлер.' }); }
   try {
-    const rawUrl = typeof payload.trailerUrl === 'string' ? payload.trailerUrl.trim() : '';
-    let parsedUrl; let savedUrl = '';
-    try { parsedUrl = new URL(rawUrl); } catch {}
-    if (parsedUrl && rawUrl.length <= 2048 && parsedUrl.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password && /\.(mp4|webm)$/i.test(parsedUrl.pathname)) savedUrl = parsedUrl.href;
-    else if (parsedUrl && rawUrl.length <= 2048 && parsedUrl.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password) {
-      const host = parsedUrl.hostname.toLowerCase();
-      let videoId = '';
-      if (host === 'youtu.be') videoId = parsedUrl.pathname.split('/').filter(Boolean)[0] || '';
-      else if (['youtube.com','www.youtube.com','m.youtube.com'].includes(host)) {
-        if (parsedUrl.pathname === '/watch') videoId = parsedUrl.searchParams.get('v') || '';
-        else if (/^\/(shorts|embed|live)\/[\w-]{11}\/?$/.test(parsedUrl.pathname)) videoId = parsedUrl.pathname.split('/')[2];
-      }
-      if (/^[\w-]{11}$/.test(videoId)) savedUrl = `https://www.youtube.com/embed/${videoId}?controls=1&playsinline=1`;
-    }
+    const savedUrl = normalizeTrailer(payload.trailerUrl);
     if (!savedUrl) return sendJson(res, 400, { message: 'Вставте HTTPS-посилання на YouTube або пряме посилання на MP4/WebM.' });
     const overrides = getCatalogOverrides();
     const previous = Object.hasOwn(overrides, id) ? overrides[id] : item.trailerUrl;
@@ -953,7 +914,7 @@ async function handleApi(req, res, pathname) {
     let payload;
     try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
     const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return sendJson(res, 400, { message: 'Вкажіть коректну адресу електронної пошти.' });
+    if (!validEmail(email)) return sendJson(res, 400, { message: 'Вкажіть коректну адресу електронної пошти.' });
     const ip = req.socket.remoteAddress || 'unknown';
     if (!consumeAuthLimit(`reset:${ip}`, 10) || !consumeAuthLimit(`reset-email:${email}`, 3)) return sendJson(res, 429, { message: 'Забагато запитів. Спробуйте пізніше.' });
     const user = getUsers().find(item => item.email === email);
@@ -970,12 +931,13 @@ async function handleApi(req, res, pathname) {
     let payload;
     try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
     const password = typeof payload.password === 'string' ? payload.password : '';
-    if (password.length < 8 || password.length > 20) return sendJson(res, 400, { message: 'Пароль має містити від 8 до 20 символів.' });
+    const invalid = passwordError(password);
+    if (invalid) return sendJson(res, 400, { message: invalid });
     const record = takeAuthToken(payload.token, 'password-reset');
     if (!record) return sendJson(res, 400, { message: 'Посилання недійсне або вже застаріло. Запросіть нове.' });
     const users = getUsers(); const user = users.find(item => item.id === record.userId);
     if (!user) return sendJson(res, 400, { message: 'Акаунт не знайдено. Спробуйте ще раз.' });
-    user.passwordHash = hashPassword(password); saveUsers(users); invalidateSessions(user.id);
+    user.passwordHash = hashPassword(password); invalidateAccountAccess(user.id); saveUsers(users);
     return sendJson(res, 200, { message: 'Пароль змінено. Тепер увійдіть із новим паролем.' });
   }
   if (req.method === 'POST' && pathname === '/api/auth/email-change/request') {
@@ -986,7 +948,7 @@ async function handleApi(req, res, pathname) {
     try { payload = await readJson(req); } catch { return sendJson(res, 400, { message: 'Некоректний запит.' }); }
     const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
     const password = typeof payload.password === 'string' ? payload.password : '';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return sendJson(res, 400, { message: 'Вкажіть коректну нову адресу електронної пошти.' });
+    if (!validEmail(email)) return sendJson(res, 400, { message: 'Вкажіть коректну нову адресу електронної пошти.' });
     if (password.length < 8 || password.length > 128) return sendJson(res, 400, { message: 'Введіть поточний пароль (8–128 символів).' });
     const users = getUsers(); const user = users.find(item => item.id === account.id);
     const ip = req.socket.remoteAddress || 'unknown';
@@ -1011,7 +973,7 @@ async function handleApi(req, res, pathname) {
     const users = getUsers(); const user = users.find(item => item.id === record.userId);
     if (!user) return sendJson(res, 400, { message: 'Акаунт не знайдено.' });
     if (users.some(item => item.id !== user.id && item.email === record.newEmail)) return sendJson(res, 409, { message: 'Ця адреса вже використовується. Запросіть підтвердження іншої пошти.' });
-    user.email = record.newEmail; saveUsers(users); invalidateSessions(user.id); clearSession(req, res);
+    user.email = record.newEmail; invalidateAccountAccess(user.id); saveUsers(users); clearSession(req, res);
     try { await sendMail(record.oldEmail, 'Пошту CinemaRate змінено', '<p>Адресу електронної пошти вашого акаунта CinemaRate змінено. Якщо це були не ви, зверніться до адміністратора.</p>'); } catch (error) { console.error('Old address notification failed:', error.message); }
     return sendJson(res, 200, { message: 'Пошту підтверджено й оновлено. Увійдіть із новою адресою.' });
   }
@@ -1023,11 +985,12 @@ async function handleApi(req, res, pathname) {
     const currentPassword = typeof payload.currentPassword === 'string' ? payload.currentPassword : '';
     const password = typeof payload.password === 'string' ? payload.password : '';
     if (currentPassword.length < 8 || currentPassword.length > 128) return sendJson(res, 400, { message: 'Поточний пароль має містити від 8 до 128 символів.' });
-    if (password.length < 8 || password.length > 20) return sendJson(res, 400, { message: 'Новий пароль має містити від 8 до 20 символів.' });
+    const invalid = passwordError(password, currentPassword);
+    if (invalid) return sendJson(res, 400, { message: invalid });
     const users = getUsers(); const user = users.find(item => item.id === account.id);
     if (!consumeAuthLimit(`password-change:${account.id}`, 8)) return sendJson(res, 429, { message: 'Забагато спроб. Спробуйте пізніше.' });
     if (!user || !passwordMatches(currentPassword, user.passwordHash)) return sendJson(res, 401, { message: 'Поточний пароль неправильний.' });
-    user.passwordHash = hashPassword(password); saveUsers(users); invalidateSessions(user.id); clearSession(req, res);
+    user.passwordHash = hashPassword(password); invalidateAccountAccess(user.id); saveUsers(users); clearSession(req, res);
     return sendJson(res, 200, { message: 'Пароль змінено. Увійдіть із новим паролем.' });
   }
   if (pathname === '/api/auth/avatar') {
@@ -1055,8 +1018,9 @@ async function handleApi(req, res, pathname) {
     if (!sessionUser) return sendJson(res, 401, { message: 'Увійдіть в акаунт, щоб редагувати профіль.' });
     try {
       const payload = await readJson(req);
-      const nickname = String(payload.nickname ?? payload.name ?? '').trim().replace(/\s+/g, ' ');
-      const fullName = typeof payload.fullName === 'string' ? payload.fullName.trim().replace(/\s+/g, ' ') : '';
+      const nickname = cleanName(payload.nickname ?? payload.name);
+      if (payload.fullName !== undefined && typeof payload.fullName !== 'string') return sendJson(res, 400, { message:'Перевірте поля форми.' });
+      const fullName = cleanName(payload.fullName);
       const { bio = '' } = payload;
       if (nickname.length < 2 || nickname.length > 40) return sendJson(res, 400, { message: 'Нікнейм має містити від 2 до 40 символів.' });
       if (fullName.length > 100) return sendJson(res, 400, { message: 'ПІБ має містити не більше 100 символів.' });
@@ -1102,7 +1066,10 @@ async function handleApi(req, res, pathname) {
     if (password.length < 8 || password.length > limit) return sendJson(res, 400, { message: `Пароль має містити від 8 до ${limit} символів.` });
 
     if (pathname === '/api/auth/register') {
-      const name = String(payload.name || '').trim().replace(/\s+/g, ' ');
+      if (!validEmail(email)) return sendJson(res, 400, { message: 'Вкажіть коректну адресу електронної пошти.' });
+      const invalid = passwordError(password);
+      if (invalid) return sendJson(res, 400, { message: invalid });
+      const name = cleanName(payload.name);
       if (name.length < 2 || name.length > 40) return sendJson(res, 400, { message: 'Нікнейм має містити від 2 до 40 символів.' });
       if (users.some(user => user.email === email)) return sendJson(res, 409, { message: 'Цей email уже зареєстрований. Спробуйте увійти.' });
       const user = { id: crypto.randomUUID(), name, nickname: name, fullName: '', email, passwordHash: hashPassword(password), role: 'user', createdAt: new Date().toISOString() };

@@ -227,7 +227,7 @@ $('#details-edit').addEventListener('click', showProfileEditor);
 document.querySelectorAll('[data-open-profile-editor]').forEach(button=>button.addEventListener('click',showProfileEditor));
 $('#profile-edit-back').addEventListener('click',()=>selectProfileTab('diary'));
 $('#edit-form .cancel-edit').addEventListener('click', () => {
-  resetProfile();editForm.hidden=true;$('#profile-fields-view').hidden=false;$('#details-edit').hidden=true;$('#open-edit').hidden=false;$('#edit-form .profile-message').textContent='';$('#open-edit').focus();
+  FormFeedback.clear(editForm);resetProfile();editForm.hidden=true;$('#profile-fields-view').hidden=false;$('#details-edit').hidden=true;$('#open-edit').hidden=false;$('#edit-form .profile-message').textContent='';$('#open-edit').focus();
 });
 editForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -236,9 +236,11 @@ editForm.addEventListener('submit', async event => {
   const fullName = fullNameInput.value.trim().replace(/\s+/g, ' ');
   const bio = bioInput.value.trim();
   const message = $('#edit-form .profile-message');
-  if (nickname.length < 2 || nickname.length > 40) { message.textContent = 'Нікнейм має містити від 2 до 40 символів.'; nameInput.focus(); return; }
-  if (fullName.length > 100) { message.textContent = 'ПІБ має містити не більше 100 символів.'; fullNameInput.focus(); return; }
-  if (bio.length > 300) { message.textContent = 'Опис має містити не більше 300 символів.'; bioInput.focus(); return; }
+  if (FormFeedback.show(editForm, {
+    'profile-name-input': (nickname.length < 2 || nickname.length > 40) && 'Нікнейм має містити від 2 до 40 символів.',
+    'profile-full-name-input': fullName.length > 100 && 'ПІБ має містити не більше 100 символів.',
+    'profile-bio-input': bio.length > 300 && 'Опис має містити не більше 300 символів.'
+  })) { message.textContent = ''; return; }
   busy(editForm, true); message.textContent = 'Зберігаємо профіль…';
   try {
     const result = await request('/api/auth/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname, fullName, bio }) });
@@ -263,11 +265,14 @@ const emailChangeForm = $('#email-change-form');
 const passwordChangeForm = $('#password-change-form');
 emailChangeForm.addEventListener('submit', async event => {
   event.preventDefault();
+  if (emailChangeForm.querySelector('button[type=submit]').disabled) return;
   const target = $('#email-change-message'); target.textContent = '';
   const email = $('#new-email').value.trim().toLowerCase();
   const password = $('#email-current-password').value;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) { target.textContent = 'Вкажіть коректну нову адресу.'; $('#new-email').focus(); return; }
-  if (password.length < 8 || password.length > 128) { target.textContent = 'Поточний пароль має містити від 8 до 128 символів.'; $('#email-current-password').focus(); return; }
+  if (FormFeedback.show(emailChangeForm, {
+    'new-email': !CinemaValidation.validEmail(email) ? 'Вкажіть коректну нову адресу.' : email === user.email && 'Це вже адреса вашого акаунта.',
+    'email-current-password': (password.length < 8 || password.length > 128) && 'Поточний пароль має містити від 8 до 128 символів.'
+  })) return;
   const controls = [...emailChangeForm.querySelectorAll('input,button')]; controls.forEach(control => { control.disabled = true; });
   target.textContent = 'Надсилаємо підтвердження…';
   try {
@@ -278,11 +283,15 @@ emailChangeForm.addEventListener('submit', async event => {
 });
 passwordChangeForm.addEventListener('submit', async event => {
   event.preventDefault();
+  if (passwordChangeForm.querySelector('button[type=submit]').disabled) return;
   const target = $('#password-change-message'); target.textContent = '';
   const currentPassword = $('#password-current').value;
   const password = $('#new-password').value;
-  if (currentPassword.length < 8 || currentPassword.length > 128) { target.textContent = 'Поточний пароль має містити від 8 до 128 символів.'; $('#password-current').focus(); return; }
-  if (password.length < 8 || password.length > 20) { target.textContent = 'Новий пароль має містити від 8 до 20 символів.'; $('#new-password').focus(); return; }
+  if (FormFeedback.show(passwordChangeForm, {
+    'password-current': (currentPassword.length < 8 || currentPassword.length > 128) && 'Поточний пароль має містити від 8 до 128 символів.',
+    'new-password': CinemaValidation.passwordError(password, currentPassword),
+    'confirm-new-password': password !== $('#confirm-new-password').value && 'Паролі не збігаються.'
+  })) return;
   const controls = [...passwordChangeForm.querySelectorAll('input,button')]; controls.forEach(control => { control.disabled = true; });
   target.textContent = 'Змінюємо пароль…';
   try {
@@ -359,9 +368,10 @@ function clearAvatarDraft() {
 function avatarBusy(value) { busy(editForm, value); $('#avatar-panel').setAttribute('aria-busy', String(value)); }
 $('#avatar-file').addEventListener('change', async event => {
   if (saving) return;
-  const files = event.target.files;
+  const files = [...event.target.files];
   if (!files.length) return;
   const file = files[0]; const message = $('#avatar-message');
+  clearAvatarDraft();
   if (files.length !== 1 || !['image/png', 'image/jpeg'].includes(file.type)) { message.textContent = 'Оберіть один PNG або JPG.'; event.target.value = ''; return; }
   if (!file.size || file.size > 2 * 1024 * 1024) { message.textContent = 'Файл має бути непорожнім і не більшим за 2 МБ.'; event.target.value = ''; return; }
   avatarBusy(true); message.textContent = 'Перевіряємо зображення…';

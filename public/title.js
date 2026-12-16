@@ -62,10 +62,30 @@ for (let score = 1; score <= 10; score += 1) {
 function setRating(score) {
   $('#inline-review-score').value = String(score); $('#inline-rating-value').textContent = `${score}/10`;
   scorePicker.querySelectorAll('.rating-choice').forEach(button => { const active = Number(button.dataset.score) === score; button.setAttribute('aria-checked', String(active)); button.classList.toggle('is-selected', active); });
-  $('#inline-error-score').textContent = '';
+  setReviewError('score', '');
+}
+const reviewControls = {
+  score: scorePicker, season: $('#inline-review-season'),
+  text: $('#inline-review-text'), watchedOn: $('#inline-review-date')
+};
+function setReviewError(name, message) {
+  const field = reviewControls[name];
+  const error = document.getElementById('inline-error-' + name);
+  error.textContent = message || '';
+  field.setAttribute('aria-describedby', error.id);
+  if (message) field.setAttribute('aria-invalid', 'true');
+  else field.removeAttribute('aria-invalid');
+}
+for (const [key, field] of Object.entries(reviewControls)) {
+  field.addEventListener('input', () => setReviewError(key, ''));
 }
 function showReviewErrors(errors) {
-  for (const name of ['score','season','text','watchedOn']) $(`#inline-error-${name}`).textContent = errors[name] || '';
+  let first;
+  for (const [key, field] of Object.entries(reviewControls)) {
+    setReviewError(key, errors[key]);
+    if (errors[key]) first ||= key === 'score' ? scorePicker.querySelector('button') : field;
+  }
+  first?.focus();
 }
 function reviewPayload() {
   const seasonField = $('#inline-review-season');
@@ -128,7 +148,7 @@ async function loadDiary() {
     renderStillPhotos(item.stillPhotos || []);
     if (canManageTrailers) {
       if (!$('#trailer-url').dataset.initialized) {
-        $('#trailer-url').value = item.trailerUrl || '';
+        $('#trailer-url').value = CinemaValidation.normalizeTrailer(item.trailerUrl);
         $('#trailer-url').dataset.initialized = 'true';
       }
       $('#remove-trailer').hidden = !item.trailerUrl;
@@ -235,8 +255,16 @@ else {
   renderRelated();
   async function saveTrailer(method = 'PUT') {
     const input = $('#trailer-url');
+    if (input.disabled) return;
     const message = $('#trailer-editor-message');
     message.textContent = '';
+    input.removeAttribute('aria-invalid');
+    if (method === 'PUT' && !CinemaValidation.normalizeTrailer(input.value)) {
+      input.setAttribute('aria-invalid','true');
+      message.textContent = displayLabel('Вставте HTTPS-посилання на YouTube або пряме посилання на MP4/WebM.');
+      input.focus();
+      return;
+    }
     const controls = [...$('#trailer-editor').querySelectorAll('input,button')];
     controls.forEach(control => { control.disabled = true; });
     try {
@@ -259,10 +287,15 @@ else {
     } catch (error) { message.textContent = error.message === 'Failed to fetch' ? 'Немає зв’язку із сервером. Спробуйте ще раз.' : error.message; }
     finally { controls.forEach(control => { control.disabled = false; }); }
   }
+  $('#trailer-url').addEventListener('input', event => {
+    event.target.removeAttribute('aria-invalid');
+    $('#trailer-editor-message').textContent = '';
+  });
   $('#trailer-editor').addEventListener('submit', event => { event.preventDefault(); saveTrailer(); });
   $('#trailer-file').addEventListener('change', async event => {
     const file=event.target.files?.[0]; if(!file)return;
     const message=$('#trailer-editor-message'); message.textContent='';
+    $('#trailer-url').removeAttribute('aria-invalid');
     const ext=file.name.toLowerCase().split('.').pop();
     if(!['mp4','webm'].includes(ext)||!['video/mp4','video/webm'].includes(file.type)){message.textContent='Обери відео MP4 або WebM.';event.target.value='';return;}
     if(file.size<1||file.size>100*1024*1024){message.textContent='Файл має бути до 100 МБ.';event.target.value='';return;}
@@ -275,6 +308,7 @@ else {
     if (window.confirm('Видалити трейлер цього тайтлу?')) saveTrailer('DELETE');
   });
   $('#inline-review-text').addEventListener('input',()=>{$('#inline-text-count').textContent=`${$('#inline-review-text').value.length}/2000`;$('#community-form-message').textContent='';if(!editingReviewId)$('#community-submit').textContent=$('#inline-review-text').value.trim()?'Опублікувати оцінку й відгук →':'Опублікувати оцінку →';});
+  $('#title-stills-editor').addEventListener('submit', event => event.preventDefault());
   $('#title-stills-file').addEventListener('change', async event => {
     const files = [...(event.target.files || [])];
     if (!files.length) return;
@@ -284,9 +318,11 @@ else {
     const controls = [...$('#title-stills-editor').querySelectorAll('input,button')];
     controls.forEach(control => { control.disabled = true; });
     try {
-      for (const [index, file] of files.entries()) {
+      for (const file of files) {
         if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Оберіть фото у форматі PNG, JPG або WebP.');
         if (!file.size || file.size > 8 * 1024 * 1024) throw new Error('Розмір кожного фото має бути до 8 МБ.');
+      }
+      for (const [index, file] of files.entries()) {
         message.textContent = `Завантажуємо фото ${index + 1} з ${files.length}…`;
         const response = await fetch(`/api/manage/titles/${encodeURIComponent(item.id)}/gallery`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
         const result = await response.json();
@@ -323,19 +359,23 @@ else {
   });
   $('#community-review-form').addEventListener('submit',async event=>{
     event.preventDefault();if(submittingReview||!viewer)return;
-    const payload=reviewPayload();const {errors}=ReviewValidation.validate(payload);showReviewErrors(errors);
+    const payload=reviewPayload();const {errors}=ReviewValidation.validate(payload);
+    if (reviewControls.watchedOn.validity.badInput) errors.watchedOn = 'Вкажіть справжню дату від 1900 року до сьогодні.';
+    showReviewErrors(errors);
     if(Object.keys(errors).length){$('#community-form-message').textContent='Перевір позначені поля.';return;}
+    const controls = [...event.currentTarget.elements].filter(field => !field.disabled);
+    controls.forEach(field => { field.disabled = true; });
     submittingReview=true;const submit=$('#community-submit');submit.disabled=true;submit.textContent=editingReviewId?'Зберігаємо зміни…':'Публікуємо…';
     $('#community-form-message').textContent='Зберігаємо оцінку та відгук…';
     try{
       const response=await fetch(editingReviewId?`/api/reviews/${encodeURIComponent(editingReviewId)}`:'/api/reviews',{method:editingReviewId?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,titleId:item.id,season:item.type==='movie'?undefined:payload.season,requestId:reviewRequestId})});
-      const result=await response.json();if(!response.ok){if(result.errors)showReviewErrors(result.errors);throw new Error(result.message||'Не вдалося зберегти відгук.');}
+      const result=await response.json();if(!response.ok){if(result.errors){controls.forEach(field => { field.disabled = false; });showReviewErrors(result.errors);}throw new Error(result.message||'Не вдалося зберегти відгук.');}
       resetCommunityForm();
       $('#community-form-message').textContent = payload.text.trim() ? 'Дякуємо! Оцінку й відгук опубліковано.' : 'Оцінку збережено у твоєму профілі.';
       await loadDiary();
       $('#community-review-form').scrollIntoView({behavior:'smooth',block:'start'});
     }catch(error){$('#community-form-message').textContent=error.message==='Failed to fetch'?'Немає з’єднання із сервером. Спробуй ще раз.':error.message;}
-    finally{submittingReview=false;submit.disabled=false;submit.textContent=editingReviewId?'Зберегти зміни →':$('#inline-review-text').value.trim()?'Опублікувати оцінку й відгук →':'Опублікувати оцінку →';}
+    finally{controls.forEach(field => { field.disabled = false; });submittingReview=false;submit.textContent=editingReviewId?'Зберегти зміни →':$('#inline-review-text').value.trim()?'Опублікувати оцінку й відгук →':'Опублікувати оцінку →';}
   });
   $('#community-cancel').addEventListener('click',resetCommunityForm);
   $('#title-retry').addEventListener('click', loadDiary);

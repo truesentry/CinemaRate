@@ -83,7 +83,8 @@ function openAuth(mode) {
   authModal.setAttribute('aria-hidden', 'false');
   document.body.classList.add('auth-open');
   authModal.scrollTop = 0;
-  setTimeout(() => document.querySelector(authMode === 'register' ? '#auth-name' : '#auth-email').focus(), 50);
+  authModal.querySelector('.auth-dialog').scrollTop = 0;
+  (authMode === 'register' ? nameInput : document.querySelector('#auth-email')).focus();
 }
 
 function closeAuth(completed = false) {
@@ -97,6 +98,7 @@ function closeAuth(completed = false) {
     }
     history.replaceState(history.state, '', url);
   }
+  if (authModal.contains(document.activeElement)) document.activeElement.blur();
   authModal.classList.remove('open');
   authModal.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('auth-open');
@@ -173,7 +175,18 @@ authSwitch.addEventListener('click', () => {
   document.querySelector(authMode === 'register' ? '#auth-name' : '#auth-email').focus();
 });
 authModal.addEventListener('click', event => { if (event.target === authModal) closeAuth(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && authModal.classList.contains('open')) closeAuth(); });
+document.addEventListener('keydown', event => {
+  if (!authModal.classList.contains('open')) return;
+  if (event.key === 'Escape') closeAuth();
+  if (event.key !== 'Tab') return;
+  const controls = [...authModal.querySelectorAll('input:enabled, button:enabled, a[href]')]
+    .filter(el => el.getClientRects().length);
+  const first = controls[0], last = controls.at(-1);
+  if (!authModal.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+});
 passwordToggle.addEventListener('click', () => {
   const showPassword = passwordInput.type === 'password';
   passwordInput.type = showPassword ? 'text' : 'password';
@@ -211,24 +224,28 @@ authForm.addEventListener('submit', async event => {
   }
   const emailInput = document.querySelector('#auth-email');
   emailInput.value = emailInput.value.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.value) || emailInput.value.length > 254) {
-    message.textContent = 'Вкажіть коректну адресу електронної пошти.'; emailInput.focus(); return;
-  }
-  const limit = authMode === 'register' || authMode === 'reset' ? 20 : 128;
-  if (authMode !== 'reset' && (passwordInput.value.length < 8 || passwordInput.value.length > limit)) {
-    message.textContent = `Пароль має містити від 8 до ${limit} символів.`; passwordInput.focus(); return;
-  }
-  if (authMode === 'register' && (nameInput.value.trim().length < 2 || nameInput.value.trim().length > 40)) {
-    message.textContent = 'Ім’я має містити від 2 до 40 символів.'; nameInput.focus(); return;
-  }
+  const errors = {};
+  const registering = authMode === 'register';
+  const nickname = CinemaValidation.cleanName(nameInput.value);
+  if (registering && (nickname.length < 2 || nickname.length > 40))
+    errors.name = 'Нікнейм має містити від 2 до 40 символів.';
+  // Existing accounts may use a legacy email or password accepted at registration.
+  const validEmail = authMode === 'login'
+    ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.value) && emailInput.value.length <= 254
+    : CinemaValidation.validEmail(emailInput.value);
+  if (!validEmail) errors.email = 'Вкажіть коректну адресу електронної пошти.';
+  if (registering) errors.password = CinemaValidation.passwordError(passwordInput.value);
+  if (authMode === 'login' && (passwordInput.value.length < 8 || passwordInput.value.length > 128))
+    errors.password = 'Пароль має містити від 8 до 128 символів.';
+  if (FormFeedback.show(authForm, errors)) return;
   const payload = {
     email: document.querySelector('#auth-email').value,
     password: passwordInput.value
   };
-  if (authMode === 'register') payload.name = nameInput.value;
+  if (authMode === 'register') payload.name = nickname;
   const submittedMode = authMode;
   authPending = true;
-  authSubmit.disabled = true;
+  FormFeedback.pending(authForm, true);
   authSwitch.disabled = true;
   authForm.setAttribute('aria-busy', 'true');
   authSubmit.textContent = submittedMode === 'register' ? 'Створюємо акаунт…' : submittedMode === 'reset' ? 'Надсилаємо…' : 'Входимо…';
@@ -252,7 +269,7 @@ authForm.addEventListener('submit', async event => {
       : (error.message || 'Щось пішло не так. Спробуйте ще раз.');
   } finally {
     authPending = false;
-    authSubmit.disabled = false;
+    FormFeedback.pending(authForm, false);
     authSwitch.disabled = false;
     authForm.setAttribute('aria-busy', 'false');
     authSubmit.innerHTML = `${authMode === 'register' ? 'Створити акаунт' : authMode === 'reset' ? 'Надіслати посилання' : 'Увійти'} <span>→</span>`;

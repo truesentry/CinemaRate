@@ -1122,3 +1122,32 @@ main .hero h1 { font-size:clamp(2rem,4.1vw,3.8rem) !important; line-height:1.06 
   .release-calendar-card:not(.is-day-view) .release-day-more { font-size:9px; }
   .release-day-mark.mark-movie { color:var(--accent); }
 }
+
+/* Keep the dialog and its close button above the sticky header. */
+.auth-modal { z-index: 150; }
+.auth-dialog { min-width: 0; overscroll-behavior: contain; }
+.auth-dialog .close-auth { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; }
+@media (max-width: 480px), (max-height: 720px) {
+  .auth-modal { padding: 12px; }
+  .auth-dialog { max-height: calc(100dvh - 24px); padding: 24px 18px; }
+  .auth-dialog .auth-brand { margin-bottom: 20px; }
+  .auth-dialog .form-field { margin-block: 9px; }
+}
+
+/* Field feedback stays next to its control even when labels wrap. */
+form .input-feedback {
+  display: block;
+  grid-column: 1 / -1;
+  color: #ffaaa5;
+  font-size: .85rem;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-transform: none;
+  letter-spacing: normal;
+}
+form :is(input, textarea, select, .rating-picker)[aria-invalid="true"] {
+  border-color: #f98c86;
+  scroll-margin-block: 9rem;
+}
+form .rating-picker[aria-invalid="true"] .rating-choice { border-color: #f98c86; }

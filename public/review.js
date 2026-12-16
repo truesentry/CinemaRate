@@ -130,7 +130,9 @@ form.addEventListener('submit', async event => {
   event.preventDefault(); if (pending) return;
   attempted = true;
   const data = payload();
-  const { errors } = ReviewValidation.validate(data); showErrors(errors);
+  const { errors } = ReviewValidation.validate(data);
+  if (control('watchedOn').validity.badInput) errors.watchedOn = 'Вкажіть справжню дату від 1900 року до сьогодні.';
+  showErrors(errors);
   if (Object.keys(errors).length) { message.textContent = 'Перевірте позначені поля.'; control(Object.keys(errors)[0]).focus(); return; }
   busy(true); message.textContent = 'Зберігаємо твої враження…';
   try {

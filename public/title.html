@@ -44,9 +44,9 @@
             </form>
           </aside>
         </div>
-        <form id="trailer-editor" class="trailer-editor" hidden>
+        <form id="trailer-editor" class="trailer-editor" novalidate hidden>
           <label for="trailer-url">Посилання на YouTube або файл MP4/WebM</label>
-          <div><input id="trailer-url" type="url" maxlength="2048" placeholder="https://youtu.be/XXXXXXXXXXX" required /><button class="primary-button" type="submit">Зберегти трейлер</button><button id="remove-trailer" class="cancel-edit" type="button" hidden>Видалити</button></div>
+          <div><input id="trailer-url" type="url" aria-describedby="trailer-editor-message" maxlength="2048" placeholder="https://youtu.be/XXXXXXXXXXX" required /><button class="primary-button" type="submit">Зберегти трейлер</button><button id="remove-trailer" class="cancel-edit" type="button" hidden>Видалити</button></div>
           <label for="trailer-file">Або завантаж відео з комп’ютера (MP4/WebM, до 100 МБ)</label><input id="trailer-file" type="file" accept="video/mp4,video/webm,.mp4,.webm" />
           <p id="trailer-editor-message" role="status" aria-live="polite"></p>
         </form>
@@ -65,6 +65,6 @@
     </article>
   </main>
   <footer class="footer"><a class="brand" href="index.html"><span class="brand-mark">C</span>CinemaRate</a><p>Твоя думка. Твоє кіно.</p><span>© 2026 CinemaRate</span></footer>
-  <script src="i18n.js"></script><script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="review-validation.js"></script><script src="title.js"></script><script src="watchlist.js"></script><script src="header-notifications.js"></script><script src="account-menu.js"></script>
+  <script src="i18n.js"></script><script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="form-validation.js"></script><script src="review-validation.js"></script><script src="title.js"></script><script src="watchlist.js"></script><script src="header-notifications.js"></script><script src="account-menu.js"></script>
 </body>
 </html>

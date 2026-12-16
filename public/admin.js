@@ -6,7 +6,7 @@ const displayTitle = item => window.CinemaI18n?.titleName(item) || item.ukTitle;
 async function api(url, options) {
   const response = await fetch(url, options);
   const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.message || 'Запит не виконано.'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(result.message || 'Запит не виконано.'), { status: response.status, errors: result.errors });
   return result;
 }
 
@@ -100,6 +100,7 @@ async function loadAdmin() {
 
 const titleForm=document.querySelector('#new-title-form');
 const releaseForm=document.querySelector('#new-release-form');
+titleForm.elements.year.max = CinemaValidation.maxYear();
 function formPayload(form){return Object.fromEntries(new FormData(form).entries());}
 let managedTitles=[];
 const titlesHost=document.querySelector('#managed-titles');
@@ -121,6 +122,9 @@ function resetTitleForm(){
   setCoverPreview('');
 }
 function fillTitleForm(item){
+  if (titleForm.hasAttribute('aria-busy')) return;
+  FormFeedback.clear(titleForm);
+  document.querySelector('#title-form-feedback').textContent = '';
   for(const key of ['title','ukTitle','type','year','genre','source','creditsLabel','description']) titleForm.elements[key].value=item[key]??'';
   titleForm.elements.descriptionEn.value=item.descriptionEn||item.description||'';
   titleForm.elements.credits.value=(item.credits||[]).join(', ');
@@ -158,7 +162,7 @@ document.querySelector('#cancel-title-edit').addEventListener('click',()=>{reset
 coverFileInput.addEventListener('change',()=>{
   const file=coverFileInput.files?.[0];
   if(!file){const item=managedTitles.find(entry=>entry.id===titleForm.dataset.editId);setCoverPreview(item?.posterUrl||'');return;}
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024){
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||!file.size||file.size>8*1024*1024){
     coverFileInput.value='';const item=managedTitles.find(entry=>entry.id===titleForm.dataset.editId);setCoverPreview(item?.posterUrl||'');
     document.querySelector('#title-cover-feedback').textContent='Оберіть PNG, JPG або WebP до 8 МБ.';return;
   }
@@ -180,14 +184,17 @@ document.querySelector('#remove-title-cover').addEventListener('click',async()=>
 });
 titleForm.addEventListener('submit',async event=>{
   event.preventDefault(); const feedback=document.querySelector('#title-form-feedback'); feedback.textContent='';
-  if(!titleForm.reportValidity())return;
+  if(titleForm.hasAttribute('aria-busy'))return;
   const coverFile=coverFileInput.files?.[0]||null;
-  if(coverFile&&(!['image/png','image/jpeg','image/webp'].includes(coverFile.type)||coverFile.size>8*1024*1024)){document.querySelector('#title-cover-feedback').textContent='Оберіть PNG, JPG або WebP до 8 МБ.';return;}
-  const payload=formPayload(titleForm);delete payload.coverFile;payload.year=Number(payload.year);payload.credits=payload.credits.split(',').map(name=>name.trim()).filter(Boolean);
+  if(coverFile&&(!['image/png','image/jpeg','image/webp'].includes(coverFile.type)||!coverFile.size||coverFile.size>8*1024*1024)){document.querySelector('#title-cover-feedback').textContent='Оберіть PNG, JPG або WebP до 8 МБ.';return;}
+  const payload=formPayload(titleForm);delete payload.coverFile;payload.credits=payload.credits.split(',').map(name=>name.trim()).filter(Boolean);
   const id=titleForm.dataset.editId;const url=id?`/api/manage/titles/${encodeURIComponent(id)}`:'/api/manage/titles';
+  const {value, errors} = CinemaValidation.validateManagedTitle(payload);
+  if (FormFeedback.show(titleForm, errors)) return;
+  FormFeedback.pending(titleForm, true);
   let newlyCreated=false;
   try{
-    const result=await api(url,{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const result=await api(url,{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
     const savedId=id||result.item.id;
     if(coverFile){
       titleForm.dataset.editId=savedId;
@@ -197,17 +204,55 @@ titleForm.addEventListener('submit',async event=>{
     resetTitleForm();feedback.textContent=id?'Картку тайтлу оновлено.':'Тайтл додано.';
     await Promise.all([loadManagedTitles(),loadManagedReleases()]);
   }
-  catch(error){feedback.textContent=newlyCreated?`Тайтл додано, але обкладинку не збережено: ${error.message} Повтори збереження, щоб спробувати ще раз.`:error.message;}
+  catch(error){
+    if (error.errors) {
+      FormFeedback.pending(titleForm, false);
+      FormFeedback.show(titleForm, error.errors);
+    }
+    feedback.textContent=newlyCreated?`Тайтл додано, але обкладинку не збережено: ${error.message} Повтори збереження, щоб спробувати ще раз.`:error.message;
+  } finally { FormFeedback.pending(titleForm, false); }
 });
-releaseForm.addEventListener('submit',async event=>{
-  event.preventDefault(); const feedback=releaseForm.querySelector('.manager-feedback'); feedback.textContent='';
-  const date=releaseForm.elements.date.value,month=releaseForm.elements.month.value;
-  if(Boolean(date)===Boolean(month)){feedback.textContent='Вкажіть точну дату або місяць, але не обидва поля.';return;}
-  if(!releaseForm.reportValidity())return;
-  const payload=formPayload(releaseForm); if(date)delete payload.month;else delete payload.date;
-  const id=releaseForm.dataset.editId; const url=id?`/api/manage/releases/${encodeURIComponent(id)}`:'/api/manage/releases';
-  try{await api(url,{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});releaseForm.reset();delete releaseForm.dataset.editId;releaseForm.querySelector('button[type=submit]').textContent='Додати подію';feedback.textContent=id?'Подію оновлено.':'Подію додано.';await loadManagedReleases();}
-  catch(error){feedback.textContent=error.message;}
+const cancelRelease = document.querySelector('#cancel-release-edit');
+function resetReleaseForm() {
+  releaseForm.reset();
+  delete releaseForm.dataset.editId;
+  releaseForm.querySelector('button[type=submit]').textContent = 'Додати подію';
+  releaseForm.querySelector('.manager-feedback').textContent = '';
+  cancelRelease.hidden = true;
+}
+cancelRelease.addEventListener('click', resetReleaseForm);
+releaseForm.addEventListener('input', event => {
+  if (['date','month'].includes(event.target.name)) {
+    FormFeedback.clearField(releaseForm.elements.date);
+    FormFeedback.clearField(releaseForm.elements.month);
+  }
+});
+releaseForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (releaseForm.hasAttribute('aria-busy')) return;
+  const feedback = releaseForm.querySelector('.manager-feedback');
+  feedback.textContent = '';
+  const { value, errors } = CinemaValidation.validateRelease(formPayload(releaseForm));
+  if (releaseForm.elements.date.validity.badInput) errors.date = 'Вкажіть дійсну дату.';
+  if (releaseForm.elements.month.validity.badInput) errors.month = 'Вкажіть місяць у форматі РРРР-ММ.';
+  if (FormFeedback.show(releaseForm, errors)) return;
+  const id = releaseForm.dataset.editId;
+  const url = id ? `/api/manage/releases/${encodeURIComponent(id)}` : '/api/manage/releases';
+  FormFeedback.pending(releaseForm, true);
+  try {
+    await api(url, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(value) });
+    resetReleaseForm();
+    feedback.textContent = id ? 'Подію оновлено.' : 'Подію додано.';
+    await loadManagedReleases();
+  } catch (error) {
+    feedback.textContent = error.message;
+    if (error.errors) {
+      FormFeedback.pending(releaseForm, false);
+      FormFeedback.show(releaseForm, error.errors);
+    }
+  } finally {
+    FormFeedback.pending(releaseForm, false);
+  }
 });
 async function loadManagedReleases(){
   const {releases,titles}=await api('/api/manage/releases');
@@ -229,12 +274,16 @@ async function loadManagedReleases(){
     const market=document.createElement('span');market.textContent=marketNames[entry.market]||entry.market;
     const edit=document.createElement('button');edit.type='button';edit.className='cancel-edit';edit.textContent=english?'Edit event':'Редагувати подію';
     edit.addEventListener('click',()=>{
+      if (releaseForm.hasAttribute('aria-busy')) return;
+      FormFeedback.clear(releaseForm);
+      releaseForm.querySelector('.manager-feedback').textContent = '';
+      cancelRelease.hidden = false;
       const labelTranslations={'Прем’єра у кіно':'Theatrical release','Прем’єра серіалу':'Series premiere','Прем’єра японського телеефіру':'Japanese TV premiere','Прем’єра аніме · день не оголошено':'Anime premiere · date TBA'};
       const platformTranslations={'Кінотеатри України':'Ukrainian cinemas','Netflix · регіон не уточнено':'Netflix · region not specified','Netflix · світовий реліз':'Netflix · worldwide release','Netflix':'Netflix','TBS · Японія':'TBS · Japan','Японія':'Japan'};
       releaseForm.dataset.editId=entry.id;releaseForm.elements.titleId.value=entry.titleId;releaseForm.elements.eventLabel.value=entry.eventLabel;releaseForm.elements.eventLabelEn.value=entry.eventLabelEn||labelTranslations[entry.eventLabel]||'';releaseForm.elements.date.value=entry.date||'';releaseForm.elements.month.value=entry.month||'';releaseForm.elements.market.value=entry.market;releaseForm.elements.platform.value=entry.platform;releaseForm.elements.platformEn.value=entry.platformEn||platformTranslations[entry.platform]||'';releaseForm.elements.sourceUrl.value=entry.sourceUrl;releaseForm.querySelector('button[type=submit]').textContent=english?'Save event':'Зберегти подію';releaseForm.scrollIntoView({behavior:'smooth',block:'center'});
     });
     const remove=document.createElement('button');remove.type='button';remove.className='cancel-edit';remove.textContent=english?'Delete':'Видалити';
-    remove.addEventListener('click',async()=>{if(!confirm(english?'Delete this calendar event?':'Видалити цю подію з календаря?'))return;try{await api(`/api/manage/releases/${encodeURIComponent(entry.id)}`,{method:'DELETE'});await loadManagedReleases();}catch(error){statusLine.textContent=error.message;}});
+    remove.addEventListener('click',async()=>{if(releaseForm.hasAttribute('aria-busy') || remove.disabled || !confirm(english?'Delete this calendar event?':'Видалити цю подію з календаря?'))return;remove.disabled=true;try{await api(`/api/manage/releases/${encodeURIComponent(entry.id)}`,{method:'DELETE'});if(releaseForm.dataset.editId===entry.id)resetReleaseForm();await loadManagedReleases();}catch(error){statusLine.textContent=error.message;}finally{remove.disabled=false;}});
     row.append(title,date,market,edit,remove);host.append(row);
   }
 }
@@ -253,7 +302,11 @@ announcementForm.addEventListener('submit', async event => {
   const feedback = document.querySelector('#announcement-feedback');
   const translate = value => window.CinemaI18n?.translate(value) || value;
   const fields = Object.fromEntries([...new FormData(announcementForm)].map(([name, value]) => [name, value.trim()]));
-  if (Object.values(fields).some(value => !value)) {
+  const errors = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (!value) errors[key] = 'Заповніть це поле.';
+  }
+  if (FormFeedback.show(announcementForm, errors)) {
     feedback.textContent = translate('Заповніть заголовок і текст обома мовами.');
     return;
   }

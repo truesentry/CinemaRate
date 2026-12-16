@@ -23,7 +23,7 @@
     <section id="admin-announcements" class="settings-panel manager-section" hidden aria-labelledby="announcement-heading">
       <h2 id="announcement-heading">Оновлення сайту</h2>
       <p class="announcement-hint">Оголошення з’явиться у сповіщеннях усіх зареєстрованих користувачів.</p>
-      <form id="announcement-form" class="manager-form">
+      <form id="announcement-form" novalidate class="manager-form">
         <label>Заголовок українською<input name="subject" required maxlength="100" lang="uk" /></label>
         <label>Заголовок англійською<input name="subjectEn" required maxlength="100" lang="en" /></label>
         <label>Текст українською<textarea name="message" required maxlength="600" rows="4" lang="uk"></textarea></label>
@@ -40,7 +40,7 @@
       <section class="settings-panel manager-section"><p class="eyebrow">КАТАЛОГ</p><h2 id="title-form-heading">Додати тайтл</h2>
         <form id="new-title-form" class="manager-form" novalidate>
           <label>Оригінальна назва<input name="title" required minlength="2" maxlength="120" /></label><label>Українська назва<input name="ukTitle" required minlength="2" maxlength="120" /></label>
-          <label>Тип<select name="type" required><option value="">Оберіть тип</option><option value="movie">Фільм</option><option value="series">Серіал</option><option value="anime">Аніме</option></select></label><label>Рік<input name="year" type="number" min="1888" max="2036" required /></label>
+          <label>Тип<select name="type" required><option value="">Оберіть тип</option><option value="movie">Фільм</option><option value="series">Серіал</option><option value="anime">Аніме</option></select></label><label>Рік<input name="year" type="number" min="1888" required /></label>
           <label>Жанр<input name="genre" required minlength="2" maxlength="60" /></label><label>Джерело (HTTPS)<input name="source" type="url" maxlength="2048" placeholder="https://…" /></label>
           <label>Підпис учасників<input name="creditsLabel" maxlength="80" placeholder="У головних ролях / Актори озвучення" /></label><label>Актори / актори озвучення<input name="credits" maxlength="2000" placeholder="Ім’я, Ім’я, Ім’я" /></label>
           <label class="manager-wide">Опис українською<textarea name="description" required minlength="20" maxlength="1200" rows="3"></textarea></label>
@@ -55,13 +55,13 @@
           <label>Подія англійською<input name="eventLabelEn" required minlength="3" maxlength="80" placeholder="Theatrical release" /></label>
           <label>Точна дата<input name="date" type="date" /></label><label>Або місяць<input name="month" type="month" /></label><label>Регіон<select name="market" required><option value="">Оберіть регіон</option><option value="UA">Україна</option><option value="WORLDWIDE">Світовий реліз</option><option value="JP">Японія</option><option value="UNSPECIFIED">Не вказано</option></select></label>
           <label>Платформа / кінотеатр<input name="platform" required maxlength="100" /></label><label>Платформа англійською<input name="platformEn" required maxlength="100" /></label><label class="manager-wide">Посилання на джерело<input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://…" /></label>
-          <button class="primary-button" type="submit">Додати подію</button><p class="manager-feedback" role="status"></p>
+          <div class="manager-form-actions"><button class="primary-button" type="submit">Додати подію</button><button id="cancel-release-edit" class="cancel-edit" type="button" hidden>Скасувати редагування</button></div><p class="manager-feedback" role="status"></p>
         </form><div id="managed-releases" class="managed-releases"></div>
       </section>
     </section>
     <section id="admin-role-manager" hidden><h2>Користувачі та ролі</h2><div id="admin-users" class="admin-users" aria-label="Користувачі"></div></section>
   </main>
   <footer class="footer"><a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a><p>Твоя думка. Твоє кіно.</p><span>© 2026 CinemaRate</span></footer>
-  <script src="i18n.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="admin.js"></script><script src="header-notifications.js"></script><script src="account-menu.js"></script>
+  <script src="i18n.js"></script><script src="form-validation.js"></script><script src="form-feedback.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="admin.js"></script><script src="header-notifications.js"></script><script src="account-menu.js"></script>
 </body>
 </html>

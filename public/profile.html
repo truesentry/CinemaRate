@@ -97,6 +97,7 @@
           <label class="form-field">Поточний пароль<input id="password-current" type="password" autocomplete="current-password" minlength="8" maxlength="128" required /></label>
           <label class="form-field">Новий пароль<input id="new-password" type="password" autocomplete="new-password" minlength="8" maxlength="20" required aria-describedby="new-password-hint" /></label>
           <small id="new-password-hint" class="field-hint">Від 8 до 20 символів. Після зміни потрібно буде увійти знову.</small>
+          <label class="form-field">Повтори новий пароль<input id="confirm-new-password" type="password" autocomplete="new-password" minlength="8" maxlength="20" required /></label>
           <button class="save-profile" type="submit">Змінити пароль</button><p id="password-change-message" role="status" aria-live="polite"></p>
         </form>
       </section>
@@ -106,6 +107,6 @@
   <dialog id="logout-dialog" class="logout-dialog" aria-labelledby="logout-dialog-title">
     <form method="dialog"><span class="logout-dialog-icon" aria-hidden="true">↗</span><p class="eyebrow">АКАУНТ CINEMARATE</p><h2 id="logout-dialog-title">Вийти з акаунта?</h2><p id="logout-dialog-copy">Ви впевнені, що хочете вийти з акаунта?</p><div class="logout-dialog-actions"><button type="submit" value="cancel" class="cancel-edit">Ні, залишитися</button><button type="submit" value="confirm" class="primary-button">Так, вийти</button></div></form>
   </dialog>
-  <script src="i18n.js"></script><script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="logout-confirm.js"></script><script src="profile.js"></script><script src="header-notifications.js"></script><script src="account-menu.js"></script>
+  <script src="i18n.js"></script><script src="form-validation.js"></script><script src="form-feedback.js"></script><script src="preferences.js"></script><script src="catalog-data.js"></script><script src="catalog-search.js"></script><script src="header-search.js"></script><script src="search-suggestions.js"></script><script src="logout-confirm.js"></script><script src="profile.js"></script><script src="header-notifications.js"></script><script src="account-menu.js"></script>
 </body>
 </html>

@@ -1,5 +1,15 @@
 (() => {
   const words={
+    'Заповніть це поле.':'Fill in this field.',
+    'Вкажіть дійсну дату.':'Enter a valid date.',
+    'Вкажіть місяць у форматі РРРР-ММ.':'Enter the month as YYYY-MM.',
+    'Вкажіть платформу або кінотеатр (до 100 символів).':'Enter the platform or cinema (up to 100 characters).',
+    'Вкажіть повне посилання HTTP або HTTPS до 2048 символів.':'Enter a full HTTP or HTTPS link of up to 2048 characters.',
+    'Назва події має містити від 3 до 80 символів.':'The event name must contain 3 to 80 characters.',
+    'Новий пароль має відрізнятися від поточного.':'Choose a password different from your current one.',
+    'Оберіть регіон.':'Choose a region.',
+    'Оберіть тайтл.':'Choose a title.',
+    'Пароль не може складатися лише з пробілів.':'A password cannot contain only spaces.',
     'Підтримати CinemaRate':'Support CinemaRate',
     'Історія підтримки':'Support history',
     'Разовий внесок':'One-time contribution',

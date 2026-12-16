@@ -4,7 +4,8 @@
   "description": "CinemaRate — спільнота для оцінок і відгуків про кіно.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test verify-regressions.js verify-support.js"
   },
   "keywords": [
     "movies",
