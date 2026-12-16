@@ -16,7 +16,15 @@
   const localeKey=()=>window.CinemaI18n?.language==='en'?'en':'uk';
   const typeLabel=type=>types[type]?.[localeKey()]||type;
   const sortLabel=sort=>sortNames[sort]?.[localeKey()]||sort;
-  [...new Set(data.map(item => item.genre))].sort((a, b) => a.localeCompare(b, 'uk')).forEach(genre => { const option = document.createElement('option'); option.value = genre; option.textContent = window.CinemaI18n?.translate(genre)||genre; $('#catalog-genre').append(option); });
+  function renderGenres() {
+    const select = $('#catalog-genre');
+    const label = genre => window.CinemaI18n?.translate(genre) || genre;
+    const options = [...new Set(data.map(item => item.genre))]
+      .sort((a,b) => label(a).localeCompare(label(b),localeKey()))
+      .map(genre => new Option(label(genre),genre));
+    select.replaceChildren(select.options[0], ...options);
+  }
+  renderGenres();
   function card(item) {
     const article = document.createElement('article'); article.className = 'movie-card'; article.dataset.id = item.id;
     const link = document.createElement('a'); link.href = `title.html?item=${encodeURIComponent(item.id)}`; link.setAttribute('aria-label', window.CinemaI18n?.language==='en'?`Open ${displayTitle(item)}`:`Відкрити ${displayTitle(item)}`);
@@ -36,7 +44,7 @@
     article.append(link,watchlist); return article;
   }
   function render(syncSearch = true) {
-    const items = engine.select(data, state); grid.replaceChildren(...items.map(card));
+    const items = engine.select(data, state, localeKey()); grid.replaceChildren(...items.map(card));
     window.CinemaWatchlist?.paintAll();
     $('#catalog-status').textContent = window.CinemaI18n?.language==='en'?`Found ${items.length} of ${data.length}`:`Знайдено ${items.length} із ${data.length}`;
     $('#catalog-empty').hidden = items.length > 0;
@@ -66,7 +74,7 @@
   document.querySelectorAll('[data-nav-type]').forEach(link => link.addEventListener('click', () => immediate({ type: link.dataset.navType })));
   document.querySelectorAll('[data-genre]').forEach(link => link.addEventListener('click', () => immediate(link.dataset.genre === 'anime' ? { type: 'anime' } : { genre: link.dataset.genre })));
   document.querySelectorAll('[data-clear-discovery]').forEach(button => button.addEventListener('click', () => { apply(engine.defaults); window.closeSearchSuggestions?.(); }));
-  document.addEventListener('cinemarate:language',()=>render(false));
+  document.addEventListener('cinemarate:language',()=>{ renderGenres(); render(false); });
   window.addEventListener('popstate', () => { clearTimeout(timer); state = engine.fromURL(location.href, data); render(); });
   window.CinemaDiscovery = { search(q, type = state.type) { apply({ q, type }); } };
   apply({}, 'replace');

@@ -17,15 +17,15 @@
       if (!q) { close(); return; }
       const matches = catalog.filter(item => [item.title, item.ukTitle].some(name => normalize(name).includes(q))).sort((a, b) => {
         const prefix = item => [item.title, item.ukTitle].some(name => normalize(name).startsWith(q));
-        return Number(prefix(b)) - Number(prefix(a));
+        return Number(prefix(b)) - Number(prefix(a)) || displayTitle(a).localeCompare(displayTitle(b), window.CinemaI18n?.locale || 'uk-UA');
       });
       matches.slice(0, 6).forEach((item, index) => {
         const link = document.createElement('a'); link.id = `${hostId}-option-${index}`; link.href = `title.html?item=${encodeURIComponent(item.id)}`;
         link.className = 'suggestion-option'; link.setAttribute('role', 'option'); link.setAttribute('aria-selected', 'false'); link.tabIndex = -1;
-        const badge = document.createElement('span'); badge.className = `suggestion-badge palette-${item.palette}`; badge.textContent = item.title.slice(0, 1); badge.setAttribute('aria-hidden', 'true');
+        const badge = document.createElement('span'); badge.className = `suggestion-badge palette-${item.palette}`; badge.textContent = displayTitle(item).slice(0, 1); badge.setAttribute('aria-hidden', 'true');
         const text = document.createElement('span'); text.className = 'suggestion-copy';
         const name = document.createElement('strong'); name.textContent = displayTitle(item);
-        const meta = document.createElement('small'); meta.textContent = `${item.title} · ${item.year} · ${labels[item.type][window.CinemaI18n?.language==='en'?'en':'uk']}`;
+        const meta = document.createElement('small'); meta.textContent = `${item.title === displayTitle(item) ? '' : item.title + ' · '}${item.year} · ${labels[item.type][window.CinemaI18n?.language==='en'?'en':'uk']}`;
         text.append(name, meta); link.append(badge, text); list.append(link); options.push(link);
       });
       const english=window.CinemaI18n?.language==='en';

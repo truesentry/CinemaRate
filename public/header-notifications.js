@@ -116,7 +116,7 @@
     try {
       const response = await fetch('/api/notifications', { cache: 'no-store', signal: request.signal });
       if (pending !== request) return;
-      if (response.status === 401) { updateHeaderAccount(null); return; }
+      if (response.status === 401) { window.dispatchEvent(new CustomEvent('cinemarate:user', { detail: { user: null } })); return; }
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (pending !== request) return;
@@ -195,15 +195,7 @@
     if(accountLink){accountLink.href=signedIn?'profile.html':'/?auth=login';accountLink.textContent=signedIn?(user.nickname||user.name):'Увійти';}
     if (signedIn && !hasLoaded) loadNotifications();
   }
-  let accountEventReceived = false;
-  window.addEventListener('cinemarate:user', event => {
-    accountEventReceived = true;
-    updateHeaderAccount(event.detail?.user || null);
-  });
-  fetch('/api/auth/me', { cache: 'no-store' })
-    .then(response => response.ok ? response.json() : {})
-    .then(({ user }) => { if (!accountEventReceived) updateHeaderAccount(user); })
-    .catch(() => {});
+  window.addEventListener('cinemarate:user', event => updateHeaderAccount(event.detail?.user || null));
   refreshHeaderLabels();
   document.addEventListener('cinemarate:language', () => {
     refreshHeaderLabels();

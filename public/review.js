@@ -105,7 +105,26 @@ async function load() {
 control('watchedOn').max = ReviewValidation.today();
 control('type').addEventListener('change', () => { seasonState(); if (attempted) showErrors(ReviewValidation.validate(payload()).errors); });
 control('type').addEventListener('change', updateReleaseAvailability);
-control('title').addEventListener('input', updateReleaseAvailability);
+function updateTitleOptions() {
+  const options = CinemaCatalog.map(item => {
+    const option = document.createElement('option');
+    option.value = window.CinemaI18n.titleName(item);
+    option.label = (option.value === item.title ? item.ukTitle : item.title) + ' · ' + item.year;
+    return option;
+  });
+  control('catalog').replaceChildren(...options);
+}
+updateTitleOptions();
+document.addEventListener('cinemarate:language', updateTitleOptions);
+control('title').addEventListener('input', () => {
+  const query = CatalogSearch.text(control('title').value);
+  const matches = CinemaCatalog.filter(item => [item.title, item.ukTitle].some(name => CatalogSearch.text(name) === query));
+  if (matches.length === 1 && control('type').value !== matches[0].type) {
+    control('type').value = matches[0].type;
+    seasonState();
+  }
+  updateReleaseAvailability();
+});
 form.addEventListener('input', () => { message.textContent = ''; if (attempted) showErrors(ReviewValidation.validate(payload()).errors); });
 form.addEventListener('submit', async event => {
   event.preventDefault(); if (pending) return;
@@ -130,9 +149,9 @@ document.querySelector('#cancel-review').addEventListener('click', () => {
   if (pending || (dirty() && !window.confirm(editId ? 'Скасувати незбережені зміни?' : 'Очистити незбережений відгук?'))) return;
   if (editId && originalReview) {
     fields.forEach(name => { if (name === 'spoilers') control(name).checked = originalReview[name]; else control(name).value = originalReview[name] ?? ''; });
-    seasonState(); baseline = JSON.stringify(payload()); showErrors({}); message.textContent = ''; return;
+    seasonState(); baseline = JSON.stringify(payload()); showErrors({}); message.textContent = ''; updateReleaseAvailability(); return;
   }
-  reset(); control('title').focus();
+  reset(); updateReleaseAvailability(); control('title').focus();
 });
 document.querySelector('#another-review').addEventListener('click', () => { location.assign('index.html#popular'); });
 document.querySelector('#retry-review').addEventListener('click', load);

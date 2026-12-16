@@ -30,7 +30,7 @@
     pagination.replaceChildren(...titles.map((item, slideIndex) => {
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'hero-pagination-dot';
-      button.setAttribute('aria-label', `Показати ${displayTitle(item)}`);
+      button.setAttribute('aria-label', (window.CinemaI18n?.language === 'en' ? 'Show ' : 'Показати ') + displayTitle(item));
       button.setAttribute('aria-pressed', String(slideIndex === index));
       button.addEventListener('click', () => show(slideIndex));
       return button;
@@ -45,7 +45,7 @@
       button.addEventListener('click', () => show(slideIndex));
       const art = document.createElement('span'); art.className = `hero-next-art palette-${item.palette}`;
       if (typeof item.posterUrl === 'string' && /^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(item.posterUrl)) art.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${item.posterUrl}")`;
-      const artName = document.createElement('strong'); artName.textContent = item.title; art.append(artName);
+      const artName = document.createElement('strong'); artName.textContent = displayTitle(item); art.append(artName);
       const copy = document.createElement('span'); copy.className = 'hero-next-copy';
       const name = document.createElement('strong'); name.textContent = displayTitle(item);
       const meta = document.createElement('span'); meta.textContent = `${item.year} · ${typeLabel(item.type)}`;
@@ -58,7 +58,8 @@
     const item = titles[index];
     const url = titleLink(item);
     const posterUrl=typeof item.posterUrl==='string'&&/^\/api\/title-covers\/[a-f0-9-]{36}\.webp$/i.test(item.posterUrl)?item.posterUrl:null;
-    feature.style.setProperty('--hero-image', posterUrl ? `url("${posterUrl}")` : backdrops[item.id] || 'none');
+    const still = item.stillPhotos?.find(url => /^\/api\/title-stills\/[a-f0-9-]{36}\.webp$/i.test(url));
+    feature.style.setProperty('--hero-image', still ? 'url("' + still + '")' : posterUrl ? `url("${posterUrl}")` : backdrops[item.id] || 'none');
     feature.classList.remove('is-changing');
     void feature.offsetWidth;
     if (!paused) feature.classList.add('is-changing');
@@ -71,10 +72,10 @@
     document.querySelector('#hero-description').textContent = window.CinemaI18n?.titleDescription(item) || item.description;
     document.querySelector('#hero-details').href = url;
     document.querySelector('#hero-poster').href = url;
-    document.querySelector('#hero-poster').setAttribute('aria-label', `Відкрити сторінку «${displayTitle(item)}»`);
+    document.querySelector('#hero-poster').setAttribute('aria-label', (window.CinemaI18n?.language === 'en' ? 'Open ' : 'Відкрити ') + displayTitle(item));
     posterArt.className = `hero-poster-art palette-${item.palette}`;
     if(posterUrl)posterArt.style.backgroundImage=`linear-gradient(0deg,#09090cf2 0%,#09090c12 72%),url("${posterUrl}")`;else posterArt.style.removeProperty('background-image');
-    document.querySelector('#hero-poster-title').textContent = item.title;
+    document.querySelector('#hero-poster-title').textContent = displayTitle(item);
     watchButton.dataset.watchlistTitle = item.id;
     watchButton.dataset.watchlistName = displayTitle(item);
     watchButton.setAttribute('data-add-label', window.CinemaI18n?.language==='en'?'＋ Watchlist':'＋ До списку');

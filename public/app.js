@@ -23,7 +23,7 @@ const authQuery = new URLSearchParams(window.location.search);
 const guestToast = document.querySelector('#guest-toast');
 let guestToastTimer;
 let guestToastHideTimer;
-const nextPage = ['profile', 'review', 'title', 'admin', 'calendar', 'news', 'watchlist'].includes(authQuery.get('next')) ? `/${authQuery.get('next')}.html` : null;
+let nextPage = ['profile', 'review', 'title', 'admin', 'calendar', 'news', 'watchlist'].includes(authQuery.get('next')) ? `/${authQuery.get('next')}.html` : null;
 const destination = new URL(nextPage || '/', location.origin);
 if (nextPage === '/review.html' || nextPage === '/title.html') {
   if (/^[a-f0-9-]{36}$/i.test(authQuery.get('edit') || '')) destination.searchParams.set('edit', authQuery.get('edit'));
@@ -86,8 +86,17 @@ function openAuth(mode) {
   setTimeout(() => document.querySelector(authMode === 'register' ? '#auth-name' : '#auth-email').focus(), 50);
 }
 
-function closeAuth() {
+function closeAuth(completed = false) {
   if (authPending) return;
+  if (authQuery.has('auth') && (completed !== true || !nextPage)) {
+    nextPage = null;
+    const url = new URL(location.href);
+    for (const key of ['auth','next','edit','item']) {
+      authQuery.delete(key);
+      url.searchParams.delete(key);
+    }
+    history.replaceState(history.state, '', url);
+  }
   authModal.classList.remove('open');
   authModal.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('auth-open');
@@ -95,7 +104,9 @@ function closeAuth() {
   passwordInput.value = '';
 }
 
+let sessionRevision = 0;
 function showUser(user, authChecked = false) {
+  sessionRevision++;
   window.applyPreferences(user?.settings);
   document.querySelector('.community').hidden = Boolean(user);
   if (user) dismissGuestToast(false);
@@ -170,16 +181,24 @@ passwordToggle.addEventListener('click', () => {
   passwordToggle.setAttribute('aria-label', showPassword ? 'Сховати пароль' : 'Показати пароль');
   passwordToggle.setAttribute('aria-pressed', String(showPassword));
 });
-menuToggle.addEventListener('click', () => {
-  const isOpen = mainNav.classList.toggle('open');
-  menuToggle.setAttribute('aria-expanded', String(isOpen));
-  menuToggle.setAttribute('aria-label', isOpen ? 'Закрити меню' : 'Відкрити меню');
-});
+function setCatalogOpen(open) {
+  mainNav.classList.toggle('open', open);
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Закрити меню' : 'Відкрити меню');
+}
+menuToggle.addEventListener('click', () => setCatalogOpen(!mainNav.classList.contains('open')));
 mainNav.addEventListener('click', event => {
-  if (event.target.closest('a')) { mainNav.classList.remove('open'); menuToggle.setAttribute('aria-expanded', 'false'); }
+  if (event.target.closest('a')) setCatalogOpen(false);
 });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') { mainNav.classList.remove('open'); menuToggle.setAttribute('aria-expanded', 'false'); } });
-document.addEventListener('pointerdown', event => { if (!mainNav.contains(event.target) && !menuToggle.contains(event.target)) { mainNav.classList.remove('open'); menuToggle.setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && mainNav.classList.contains('open')) {
+    setCatalogOpen(false);
+    menuToggle.focus();
+  }
+});
+document.addEventListener('pointerdown', event => {
+  if (mainNav.classList.contains('open') && !mainNav.contains(event.target) && !menuToggle.contains(event.target)) setCatalogOpen(false);
+});
 
 authForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -225,7 +244,7 @@ authForm.addEventListener('submit', async event => {
     if (submittedMode === 'reset') { passwordInput.value = ''; return; }
     showUser(result.user);
     authPending = false;
-    closeAuth();
+    closeAuth(true);
     if (nextPage) window.location.replace(destination.href);
   } catch (error) {
     message.textContent = error.message === 'Failed to fetch'
@@ -267,14 +286,17 @@ showUser(null);
 userMenu.addEventListener('click', () => { window.location.href = 'profile.html'; });
 
 async function syncSignedInUser() {
+  const revision = ++sessionRevision;
   try {
     const response = await fetch('/api/auth/me', { cache: 'no-store' });
     if (!response.ok) throw new Error('auth');
     const result = await response.json();
+    if (revision !== sessionRevision) return;
     showUser(result.user, true);
     if (result.user && nextPage) window.location.replace(destination.href);
     else if (!result.user && ['login', 'register'].includes(authQuery.get('auth'))) openAuth(authQuery.get('auth'));
   } catch {
+    if (revision !== sessionRevision) return;
     showUser(null, true);
     if (['login', 'register'].includes(authQuery.get('auth'))) openAuth(authQuery.get('auth'));
   }

@@ -35,7 +35,8 @@
       $('#watchlist-error').hidden = false;
     }
   }
-  document.addEventListener('cinemarate:watchlist', event => { if (!event.detail.saved) render(true); });
+  document.addEventListener('cinemarate:watchlist', event => { if (!event.detail.saved) render(); });
+  document.addEventListener('cinemarate:watchlist-restored', () => render());
   $('#watchlist-retry').addEventListener('click', () => render(true));
   document.addEventListener('cinemarate:language',()=>render());
   render();

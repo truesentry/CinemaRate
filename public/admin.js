@@ -86,7 +86,11 @@ async function loadAdmin() {
       document.querySelector('#admin-role-manager').hidden = false;
       const { users } = await api('/api/admin/users');
       usersHost.replaceChildren(...users.map(entry => renderUser(entry, user.id)));
-      statusLine.textContent = `Акаунтів у CinemaRate: ${users.length}.`;
+      const renderCount = () => {
+        statusLine.textContent = (window.CinemaI18n?.language === 'en' ? 'CinemaRate accounts: ' : 'Акаунтів у CinemaRate: ') + users.length;
+      };
+      renderCount();
+      document.addEventListener('cinemarate:language', renderCount);
     } else statusLine.textContent = 'Панель продюсера: каталог і календар релізів.';
     await Promise.all([loadManagedTitles(),loadManagedReleases()]);
   } catch (error) {

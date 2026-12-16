@@ -25,7 +25,9 @@ function resetProfile() {
   const nickname=user.nickname||user.name;
   nameInput.value=nickname;fullNameInput.value=user.fullName||'';bioInput.value=user.bio||'';
   $('#edit-nickname-value').textContent=`@${nickname}`;
+  $('#edit-full-name-value').translate = !user.fullName;
   $('#edit-full-name-value').textContent=user.fullName||'Не вказано';
+  $('#edit-bio-value').translate = !user.bio;
   $('#edit-bio-value').textContent=user.bio||'Не вказано';
 }
 function resetSettings() {
@@ -54,6 +56,8 @@ function render() {
   editAvatar.replaceChildren(...[...$('#profile-avatar').childNodes].map(node=>node.cloneNode(true)));
   $('#delete-avatar').hidden = !user.avatarUrl;
   $('#profile-name').textContent = `@${nickname}`;
+  $('#profile-full-name').translate = false;
+  $('#profile-bio').translate = !user.bio;
   $('#profile-full-name').textContent = user.fullName || '';
   $('#profile-full-name').hidden = !user.fullName;
   $('#profile-bio').textContent = user.bio || 'Розкажіть про улюблені жанри та фільми у своєму профілі.';
@@ -301,22 +305,29 @@ async function loadReviews() {
   $('#reviews-status').textContent = 'Завантажуємо відгуки…'; $('#retry-reviews').hidden = true;
   try {
     const { reviews } = await request('/api/reviews');
-    $('#rating-count').textContent = reviews.length;
+    const latestRatings = new Map();
+    for (const review of reviews) {
+      const key = review.titleId || review.type + ':' + review.title.trim().toLowerCase();
+      const previous = latestRatings.get(key);
+      if (!previous || (review.updatedAt || review.createdAt) > (previous.updatedAt || previous.createdAt)) latestRatings.set(key, review);
+    }
+    const ratings = [...latestRatings.values()];
+    $('#rating-count').textContent = ratings.length;
     $('#review-count').textContent = reviews.filter(review => review.text?.trim()).length;
-    $('#mean-score').textContent = reviews.length ? (reviews.reduce((total, review) => total + review.score, 0) / reviews.length).toFixed(1) : '—';
+    $('#mean-score').textContent = ratings.length ? (ratings.reduce((total, review) => total + review.score, 0) / ratings.length).toFixed(1) : '—';
     $('#empty-reviews').hidden = reviews.length > 0;
     $('#my-reviews').replaceChildren();
     reviews.forEach(review => {
       const article = document.createElement('article'); article.className = 'saved-review'; article.id = `review-${review.id}`;
       const title = document.createElement('h3'); title.textContent = review.title;
       const normalize = value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-      const item = CinemaCatalog.find(item => item.type === review.type && [item.title, item.ukTitle].some(name => normalize(name) === normalize(review.title)));
+      const item = CinemaCatalog.find(item => review.titleId ? item.id === review.titleId : item.type === review.type && [item.title, item.ukTitle].some(name => normalize(name) === normalize(review.title)));
       if (item) { const link = document.createElement('a'); link.href = `title.html?item=${item.id}`; link.textContent = window.CinemaI18n?.titleName(item)||review.title; title.replaceChildren(link); }
       const meta = document.createElement('p'); meta.className = 'saved-review-meta';
       const english=window.CinemaI18n?.language==='en';
       const watched=review.watchedOn?new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{dateStyle:'medium'}).format(new Date(`${review.watchedOn}T12:00:00`)):'';
       meta.textContent = `${{ movie: english?'Movie':'Фільм', series: english?'TV series':'Серіал', anime: english?'Anime':'Аніме' }[review.type]}${review.season ? ` · ${english?'season':'сезон'} ${review.season}` : ''} · ${review.score}/10${watched ? ` · ${english?'Watched':'Переглянуто'} ${watched}` : ''}`;
-      const text = document.createElement('p'); text.className = 'saved-review-text'; text.textContent = review.text?.trim() || (english?'Saved rating without a written review.':'Збережена оцінка без письмового відгуку.');
+      const text = document.createElement('p'); text.className = 'saved-review-text'; text.translate = !review.text?.trim(); text.textContent = review.text?.trim() || (english?'Saved rating without a written review.':'Збережена оцінка без письмового відгуку.');
       article.append(title, meta);
       if (review.spoilers) { const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = english?'Contains spoilers — show review':'Містить спойлери — показати відгук'; details.append(summary, text); article.append(details); }
       else article.append(text);
@@ -325,7 +336,7 @@ async function loadReviews() {
       const remove = document.createElement('button'); remove.className = 'cancel-edit'; remove.textContent = english?'Delete':'Видалити'; remove.type = 'button';
       const status = document.createElement('p'); status.setAttribute('role', 'status');
       remove.addEventListener('click', async () => {
-        if (!window.confirm(`Видалити відгук «${review.title}»? Цю дію не можна скасувати.`)) return;
+        if (!window.confirm(english ? 'Delete this review? This cannot be undone.' : `Видалити відгук «${review.title}»? Цю дію не можна скасувати.`)) return;
         remove.disabled = true; status.textContent = 'Видаляємо…';
         try { await request(`/api/reviews/${review.id}`, { method: 'DELETE' }); await loadReviews(); }
         catch (error) { status.textContent = error.message; remove.disabled = false; }

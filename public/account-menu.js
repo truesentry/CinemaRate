@@ -7,8 +7,8 @@
 
   const menu=document.createElement('div');menu.className='account-menu';menu.hidden=true;
   const trigger=document.createElement('button');trigger.type='button';trigger.className='account-menu-trigger';trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-haspopup','menu');
-  const avatar=document.createElement('span');avatar.className='account-menu-avatar';
-  const name=document.createElement('span');name.className='account-menu-name';
+  const avatar=document.createElement('span');avatar.className='account-menu-avatar';avatar.setAttribute('aria-hidden','true');
+  const name=document.createElement('span');name.className='account-menu-name';name.translate=false;
   const chevron=document.createElement('span');chevron.className='account-menu-chevron';chevron.setAttribute('aria-hidden','true');chevron.innerHTML='<svg viewBox="0 0 16 16" focusable="false"><path d="m4 6 4 4 4-4"/></svg>';
   trigger.append(avatar,name,chevron);
   const popup=document.createElement('nav');popup.className='account-menu-popup';popup.setAttribute('role','menu');popup.setAttribute('aria-label',t('accountMenu','Меню акаунта'));popup.hidden=true;
@@ -35,6 +35,14 @@
 
   function setOpen(value){open=value;popup.hidden=!value;trigger.setAttribute('aria-expanded',String(value));menu.classList.toggle('is-open',value);}
   trigger.addEventListener('click',()=>setOpen(!open));
+  trigger.addEventListener('keydown', event => {
+    if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    setOpen(true);
+    const items = popup.querySelectorAll('[role="menuitem"]:not([hidden])');
+    items[event.key === 'ArrowUp' ? items.length - 1 : 0]?.focus();
+  });
+  menu.addEventListener('focusout',event=>{if(event.relatedTarget && !menu.contains(event.relatedTarget))setOpen(false);});
   document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))setOpen(false);});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&open){setOpen(false);trigger.focus();}});
   popup.addEventListener('keydown',event=>{
@@ -47,7 +55,8 @@
     linkElements.forEach(link=>link.textContent=t(link.dataset.i18nKey,link.dataset.fallback));
     adminLink.textContent=t('management','Керування');signOut.textContent=t('signOut','Вийти');
     popup.setAttribute('aria-label',t('accountMenu','Меню акаунта'));
-    trigger.setAttribute('aria-label',window.CinemaI18n?.language==='en'?'Open profile menu':'Відкрити меню профілю');
+    const action = window.CinemaI18n?.language === 'en' ? 'Open profile menu' : 'Відкрити меню профілю';
+    trigger.setAttribute('aria-label', [action, name.textContent].filter(Boolean).join(' · '));
   }
   refreshLabels();
   document.addEventListener('cinemarate:language',refreshLabels);
@@ -93,12 +102,31 @@
     const nickname=user.nickname||user.name||user.email;
     name.textContent=nickname;
     avatar.textContent=nickname.slice(0,1).toLocaleUpperCase();
-    avatar.replaceChildren();
-    if(user.avatarUrl){const image=document.createElement('img');image.src=user.avatarUrl;image.alt='';image.addEventListener('error',()=>{avatar.textContent=nickname.slice(0,1).toLocaleUpperCase();});avatar.replaceChildren(image);}
+    refreshLabels();
+    if(user.avatarUrl){const image=document.createElement('img');image.src=user.avatarUrl;image.alt='';image.addEventListener('error',()=>{if(image.parentNode===avatar)avatar.textContent=nickname.slice(0,1).toLocaleUpperCase();});avatar.replaceChildren(image);}
     adminLink.hidden=!['admin','producer'].includes(user.role);
     window.CinemaI18n?.translateTree(menu);
   }
-  window.addEventListener('cinemarate:user',event=>updateAccountMenu(event.detail?.user||null));
-  fetch('/api/auth/me',{cache:'no-store'}).then(response=>response.json()).then(({user})=>updateAccountMenu(user)).catch(()=>{menu.hidden=true;});
+  // The home page owns session changes. Never let a slower initial request undo them.
+  let sessionRevision = 0;
+  window.addEventListener('cinemarate:user', event => {
+    sessionRevision++;
+    updateAccountMenu(event.detail?.user || null);
+  });
+  async function refreshAccount() {
+    const revision = ++sessionRevision;
+    try {
+      const response = await fetch('/api/auth/me', {cache:'no-store'});
+      if (!response.ok) return;
+      const {user} = await response.json();
+      if (revision === sessionRevision) {
+        window.dispatchEvent(new CustomEvent('cinemarate:user', { detail: { user } }));
+      }
+    } catch { /* Keep the current controls available when offline. */ }
+  }
+  if (!document.querySelector('#auth-form')) {
+    refreshAccount();
+    window.addEventListener('pageshow', event => { if (event.persisted) refreshAccount(); });
+  }
   window.addEventListener('storage',event=>{if(event.key==='cinemarate-language')window.CinemaI18n?.apply();});
 })();

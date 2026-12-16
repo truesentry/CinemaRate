@@ -69,7 +69,15 @@ async function handleSupport(req, res, pathname) {
 
 function getReviews() {
   ensureDataStore();
-  return fs.existsSync(reviewsFile) ? JSON.parse(fs.readFileSync(reviewsFile, 'utf8')) : [];
+  if (!fs.existsSync(reviewsFile)) return [];
+  const titles = getPublicCatalog();
+  const byId = new Map(titles.map(item => [item.id, item]));
+  return JSON.parse(fs.readFileSync(reviewsFile, 'utf8')).map(review => {
+    const title = review.titleId ? byId.get(review.titleId) : findCatalogTitleForReview(review, titles);
+    if (!title) return review;
+    const name = [title.title, title.ukTitle].includes(review.title) ? review.title : title.title;
+    return { ...review, titleId: title.id, title: name, type: title.type };
+  });
 }
 
 function getNotifications() {
@@ -185,8 +193,7 @@ function deliverDueReleaseReminders(onlyUserId) {
 }
 
 function notifyTrailerFollowers(item, actorId) {
-  const matchingNames = [item.ukTitle, item.title].filter(Boolean).map(value => value.trim().toLocaleLowerCase('uk'));
-  const reviewers = getReviews().filter(review => review.type === item.type && matchingNames.includes(String(review.title || '').trim().toLocaleLowerCase('uk')));
+  const reviewers = getReviews().filter(review => review.titleId === item.id);
   const recipients = [...getTitleFollowers(item.id), ...reviewers.map(review => review.userId)].filter(userId => userId !== actorId);
   addNotifications(recipients, {
     eventKey: `trailer-added:${item.id}`, titleId: item.id, kind: 'trailer',
@@ -334,12 +341,12 @@ async function handleReviewItem(req, res, id) {
     if (review.userId !== user.id) return sendJson(res, 403, { message: 'Доступ заборонено.' });
     const { value, errors } = reviewValidation.validate(payload);
     if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте позначені поля.', errors });
-    const catalogTitle = findCatalogTitleForReview(value);
+    const catalogTitle = findCatalogTitleForReview({ ...value, titleId: payload.titleId });
     if (!catalogTitle) return sendJson(res, 400, { message: 'Відгук можна залишити лише для тайтлу з каталогу.' });
     if (!getTitleReleaseState(catalogTitle).released) return sendJson(res, 403, { message: 'Оцінювання та відгуки відкриються після офіційного виходу тайтлу.' });
-    reviews[index] = { ...review, ...value, updatedAt: new Date().toISOString() };
+    reviews[index] = { ...review, ...value, titleId: catalogTitle.id, updatedAt: new Date().toISOString() };
   } else reviews.splice(index, 1);
-  try { fs.writeFileSync(reviewsFile, JSON.stringify(reviews, null, 2) + '\n', { mode: 0o600 }); }
+  try { saveJsonAtomically(reviewsFile, reviews); }
   catch { return sendJson(res, 500, { message: 'Зміни не збережено. Спробуйте ще раз.' }); }
   return sendJson(res, 200, req.method === 'PATCH' ? { review: reviews[index] } : { message: 'Відгук видалено.' });
 }
@@ -355,18 +362,18 @@ async function handleReviews(req, res) {
   const { value, errors } = reviewValidation.validate(payload);
   if (!/^[a-f0-9-]{36}$/i.test(payload.requestId || '')) return sendJson(res, 400, { message: 'Некоректний ідентифікатор запиту.' });
   if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте позначені поля.', errors });
-  const catalogTitle = findCatalogTitleForReview(value);
+  const catalogTitle = findCatalogTitleForReview({ ...value, titleId: payload.titleId });
   if (!catalogTitle) return sendJson(res, 400, { message: 'Відгук можна залишити лише для тайтлу з каталогу.' });
   if (!getTitleReleaseState(catalogTitle).released) return sendJson(res, 403, { message: 'Оцінювання та відгуки відкриються після офіційного виходу тайтлу.' });
   const reviews = getReviews();
   const previous = reviews.find(item => item.userId === user.id && item.requestId === payload.requestId);
   if (previous) {
-    const same = Object.keys(value).every(key => previous[key] === value[key]);
+    const same = previous.titleId === catalogTitle.id && Object.keys(value).every(key => key === 'title' || previous[key] === value[key]);
     return sendJson(res, same ? 200 : 409, same ? { review: previous } : { message: 'Попередній відгук уже збережено. Перевірте профіль або почніть нову чернетку.' });
   }
-  const review = { id: crypto.randomUUID(), userId: user.id, requestId: payload.requestId, ...value, createdAt: new Date().toISOString() };
+  const review = { id: crypto.randomUUID(), userId: user.id, requestId: payload.requestId, ...value, titleId: catalogTitle.id, createdAt: new Date().toISOString() };
   reviews.push(review);
-  try { fs.writeFileSync(reviewsFile, JSON.stringify(reviews, null, 2) + '\n', { mode: 0o600 }); }
+  try { saveJsonAtomically(reviewsFile, reviews); }
   catch { return sendJson(res, 500, { message: 'Не вдалося зберегти відгук. Дані у формі залишилися — спробуйте ще раз.' }); }
   return sendJson(res, 201, { review });
 }
@@ -382,9 +389,9 @@ function summarizeRatings(titleReviews) {
   return { averageScore: scores.length ? Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1)) : null, ratingCount: scores.length };
 }
 
-function findCatalogTitleForReview(review) {
+function findCatalogTitleForReview(review, titles = getPublicCatalog()) {
   const normalize = value => String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk');
-  return getPublicCatalog().find(title => title.type === review.type && [title.title, title.ukTitle].some(name => normalize(name) === normalize(review.title))) || null;
+  return titles.find(title => (!review.titleId || title.id === review.titleId) && title.type === review.type && [title.title, title.ukTitle].some(name => normalize(name) === normalize(review.title))) || null;
 }
 
 function getTitleReleaseState(title, releaseEvents = getPublicReleases(), today = kyivToday()) {
@@ -402,8 +409,8 @@ async function handlePublicTitleReviews(req, res, id) {
   if (!title) return sendJson(res, 404, { message: 'Тайтл не знайдено.' });
   const release = getTitleReleaseState(title);
   if (!release.released) return sendJson(res, 200, { averageScore: null, ratingCount: 0, reviews: [], ...release });
-  const names = [title.title, title.ukTitle].map(value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk'));
-  const titleReviews = getReviews().filter(review => review.type === title.type && names.includes(String(review.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk')));
+
+  const titleReviews = getReviews().filter(review => review.titleId === title.id);
   const users = new Map(getUsers().map(user => [user.id, user.nickname || user.name || 'Глядач']));
   const current = currentUser(req);
   const publicReviews = titleReviews.filter(review => typeof review.text === 'string' && review.text.trim().length > 0).map(review => ({
@@ -422,8 +429,7 @@ async function handleTitleRatings(req, res) {
   const releases = getPublicReleases();
   const today = kyivToday();
   for (const title of titles) {
-    const names = [title.title, title.ukTitle].map(value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk'));
-    const matches = reviews.filter(review => review.type === title.type && names.includes(String(review.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk')));
+    const matches = reviews.filter(review => review.titleId === title.id);
     const release = getTitleReleaseState(title, releases, today);
     ratings[title.id] = { ...(release.released ? summarizeRatings(matches) : { averageScore:null, ratingCount:0 }), ...release };
   }
@@ -658,6 +664,11 @@ async function handleContentManagement(req,res,pathname) {
     const { value, errors } = validateManagedTitle(payload);
     if (Object.keys(errors).length) return sendJson(res, 400, { message: 'Перевірте поля форми.', errors });
     const updated = { ...current, ...value };
+    // Resolve legacy name-only reviews before changing the catalog keys they use.
+    if (current.title !== updated.title || current.ukTitle !== updated.ukTitle || current.type !== updated.type) {
+      const reviews = getReviews();
+      if (reviews.some(review => review.titleId === current.id)) saveJsonAtomically(reviewsFile, reviews);
+    }
     const overrides = fs.existsSync(titleOverridesFile) ? JSON.parse(fs.readFileSync(titleOverridesFile, 'utf8')) : {};
     overrides[current.id] = Object.fromEntries(['title','ukTitle','type','year','genre','description','descriptionEn','source','creditsLabel','credits','posterUrl','stillPhotos'].map(key => [key, updated[key]]));
     saveJsonAtomically(titleOverridesFile, overrides);
@@ -757,6 +768,8 @@ function readJson(req) {
   return new Promise((resolve, reject) => {
     let body = '';
     let tooLarge = false;
+    // Decode split UTF-8 characters only once all of their bytes arrive.
+    req.setEncoding('utf8');
     req.on('data', chunk => {
       if (tooLarge) return;
       body += chunk;
@@ -1110,7 +1123,7 @@ async function handleApi(req, res, pathname) {
   }
 }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   try {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (url.pathname === '/api/support' || url.pathname.startsWith('/api/support/')) {
@@ -1206,7 +1219,11 @@ http.createServer(async (req, res) => {
   } catch {
     sendJson(res, 500, { message: 'Сервер не зміг обробити запит. Спробуйте ще раз.' });
   }
-}).listen(port, () => {
+});
+
+module.exports = server;
+
+if (require.main === module) server.listen(port, () => {
   const checkReleases = () => {
     try { deliverDueReleaseReminders(); }
     catch (error) { console.error('Could not deliver release reminders:', error.message); }

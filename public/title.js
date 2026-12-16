@@ -15,7 +15,7 @@ function cover(entry) {
   const art = document.createElement('div'); art.className = `poster catalog-art palette-${entry.palette}`;
   useTitleCover(art, entry);
   const orbit = document.createElement('span'); orbit.className = 'art-orbit'; orbit.setAttribute('aria-hidden', 'true');
-  const name = document.createElement('strong'); name.textContent = entry.title;
+  const name = document.createElement('strong'); name.textContent = displayTitle(entry);
   art.append(orbit, name); return art;
 }
 function renderStillPhotos(photos = item?.stillPhotos || []) {
@@ -78,7 +78,7 @@ function renderReview(review) {
   const header = document.createElement('div'); header.className = 'community-review-heading';
   const person = document.createElement('div'); person.className = 'community-review-person';
   const avatar = document.createElement('span'); avatar.className = 'community-review-avatar'; avatar.textContent = (review.authorName || 'Г').slice(0,1).toLocaleUpperCase('uk');
-  const author = document.createElement('strong'); author.textContent = review.authorName || 'Глядач';
+  const author = document.createElement('strong'); author.translate = false; author.textContent = review.authorName || 'Глядач';
   person.append(avatar,author);
   const score = document.createElement('strong'); score.className = 'community-review-score'; score.textContent = `★ ${review.score}/10`;
   header.append(person,score);
@@ -87,7 +87,7 @@ function renderReview(review) {
   const english=window.CinemaI18n?.language==='en';
   const dateText = new Intl.DateTimeFormat(window.CinemaI18n?.locale||'uk-UA',{day:'numeric',month:'long',year:'numeric'}).format(dateValue);
   meta.textContent = `${review.watchedOn ? `${english?'Watched':'Переглянуто'} ${dateText}` : dateText}${review.season ? ` · ${english?'season':'сезон'} ${review.season}` : ''}`;
-  const text = document.createElement('p'); text.className = 'community-review-text'; text.textContent = review.text;
+  const text = document.createElement('p'); text.className = 'community-review-text'; text.translate = false; text.textContent = review.text;
   article.append(header,meta);
   if (review.spoilers) { const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent=english?'Contains spoilers — show':'Містить спойлери — показати';details.append(summary,text);article.append(details); } else article.append(text);
   if (review.isMine) { const edit=document.createElement('button');edit.type='button';edit.className='community-review-edit';edit.textContent=english?'Edit my review':'Редагувати свій відгук';edit.addEventListener('click',()=>editReview(review));article.append(edit); }
@@ -108,34 +108,41 @@ function resetCommunityForm() {
   showReviewErrors({});$('#community-form-message').textContent='';seasonState();
 }
 function seasonState() { const visible=item?.type==='series'||item?.type==='anime';$('#inline-season-field').hidden=!visible;$('#inline-review-season').disabled=!visible;$('#inline-review-season').required=visible;if(!visible)$('#inline-review-season').value=''; }
+let diaryRevision = 0;
 async function loadDiary() {
+  const revision = ++diaryRevision;
   $('#title-reviews-status').textContent = 'Завантажуємо твої враження…'; $('#title-retry').hidden = true;
   $('#title-guest').hidden = true; $('#title-no-reviews').hidden = true; $('#title-reviews').replaceChildren();
   $('#title-score').textContent = '—'; $('#title-score-hint').textContent = 'Поділися враженнями';
   try {
     const response = await fetch('/api/auth/me', { cache: 'no-store' });
     if (!response.ok) throw new Error();
-    const { user } = await response.json(); viewer=user;window.applyPreferences(user?.settings);
-    $('#title-account').textContent = user ? 'Мій профіль' : 'Увійти';
-    $('#title-account').href = user ? 'profile.html' : $('#title-login').href;
+    const { user } = await response.json();
+    if (revision !== diaryRevision) return;
+    viewer=user;window.applyPreferences(user?.settings);
+    $('#title-account').href = $('#title-login').href;
     const canManageTrailers = ['producer', 'admin'].includes(user?.role);
     canManageTitleMedia = canManageTrailers;
     $('#trailer-editor').hidden = !canManageTrailers;
     $('#title-stills-editor').hidden = !canManageTitleMedia;
     renderStillPhotos(item.stillPhotos || []);
     if (canManageTrailers) {
-      $('#trailer-url').value = item.trailerUrl || '';
+      if (!$('#trailer-url').dataset.initialized) {
+        $('#trailer-url').value = item.trailerUrl || '';
+        $('#trailer-url').dataset.initialized = 'true';
+      }
       $('#remove-trailer').hidden = !item.trailerUrl;
     }
     const aggregateResponse=await fetch(`/api/titles/${encodeURIComponent(item.id)}/reviews`,{cache:'no-store'});
     if(!aggregateResponse.ok)throw new Error();
     const aggregate=await aggregateResponse.json();
+    if (revision !== diaryRevision) return;
     const released = aggregate.released !== false;
     $('#title-score').textContent=aggregate.averageScore==null?'—':aggregate.averageScore.toFixed(1);
     const english=window.CinemaI18n?.language==='en';
-    $('#title-score-hint').textContent=aggregate.ratingCount?(english?`${aggregate.ratingCount} viewer ratings`:`${aggregate.ratingCount} ${ukrainianCount(aggregate.ratingCount,['оцінка','оцінки','оцінок'])} від глядачів`):(english?'No ratings yet':'Поки що немає оцінок');
+    $('#title-score-hint').textContent=aggregate.ratingCount?(english?`${aggregate.ratingCount} viewer ${aggregate.ratingCount===1?'rating':'ratings'}`:`${aggregate.ratingCount} ${ukrainianCount(aggregate.ratingCount,['оцінка','оцінки','оцінок'])} від глядачів`):(english?'No ratings yet':'Поки що немає оцінок');
     $('#review-count-label').textContent=`${countLabel(aggregate.reviews.length,'review','reviews',['відгук','відгуки','відгуків'])} · ${countLabel(aggregate.ratingCount,'rating','ratings',['оцінка','оцінки','оцінок'])}`;
-    aggregate.reviews.forEach(review=>$('#title-reviews').append(renderReview(review)));
+    $('#title-reviews').replaceChildren(...aggregate.reviews.map(renderReview));
     $('#title-no-reviews').hidden=aggregate.reviews.length>0||!released;
     if(!aggregate.reviews.length&&released){$('#title-no-reviews h3').textContent=aggregate.ratingCount?'Оцінки вже є — додай відгук':'Будь першим, хто оцінить цей тайтл';$('#title-no-reviews p').textContent=aggregate.ratingCount?'Оціни тайтл або поділися враженнями письмово.':'Твоя оцінка та відгук допоможуть іншим глядачам.';}
     $('#review-locked-notice').hidden=released;
@@ -147,7 +154,7 @@ async function loadDiary() {
       $('#inline-review-title').value=item.title;$('#inline-review-type').value=item.type;$('#inline-review-date').max=ReviewValidation.today();seasonState();
     }
     $('#title-reviews-status').textContent = '';
-  } catch { $('#title-reviews-status').textContent = 'Не вдалося завантажити оцінки та відгуки. Перевір з’єднання та спробуй ще раз.'; $('#title-retry').hidden = false; }
+  } catch { if (revision !== diaryRevision) return; $('#title-reviews-status').textContent = 'Не вдалося завантажити оцінки та відгуки. Перевір з’єднання та спробуй ще раз.'; $('#title-retry').hidden = false; }
 }
 if (!item) { $('#title-not-found').hidden = false; document.title = 'Тайтл не знайдено — CinemaRate'; }
 else {
@@ -188,6 +195,7 @@ else {
     video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true;
     embed.removeAttribute('src'); embed.hidden = true;
     $('#trailer-youtube-link').hidden=true;
+    $('#trailer-status').hidden = Boolean(url);
     if (!url) return;
     const youtubeEmbed=url.match(/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})(?:\?(?:controls=1&)?playsinline=1)?$/);
     if (youtubeEmbed) {
@@ -198,6 +206,7 @@ else {
     }
   }
   video.addEventListener('error', () => {
+    if (video.hidden) return;
     $('#trailer-status').textContent = 'Не вдалося відтворити трейлер.';
     $('#trailer-status').hidden = false;
     $('#trailer-placeholder').hidden = false;
@@ -211,12 +220,19 @@ else {
   $('#title-login').href = `/?auth=login&next=title&item=${item.id}`;
   $('#title-register').href = `/?auth=register&next=title&item=${item.id}`;
   $('#title-account').href = $('#title-login').href;
-  CinemaCatalog.filter(entry => entry.id !== item.id).map(entry => ({ entry, score: (entry.genre === item.genre ? 2 : 0) + (entry.type === item.type ? 1 : 0) })).sort((a, b) => b.score - a.score || b.entry.year - a.entry.year).slice(0, 4).forEach(({ entry }) => {
-    const link = document.createElement('a'); link.href = `title.html?item=${entry.id}`; link.className = 'movie-card';
-    const name = document.createElement('h3'); name.textContent = displayTitle(entry);
-    const meta = document.createElement('p'); meta.textContent = `${entry.year} · ${displayLabel(entry.genre)}`;
-    link.append(cover(entry), name, meta); $('#related-titles').append(link);
-  });
+  function renderRelated() {
+    $('#related-titles').replaceChildren();
+    CinemaCatalog.filter(entry => entry.id !== item.id)
+      .map(entry => ({ entry, score: (entry.genre === item.genre ? 2 : 0) + (entry.type === item.type ? 1 : 0) }))
+      .sort((a, b) => b.score - a.score || b.entry.year - a.entry.year)
+      .slice(0, 4).forEach(({ entry }) => {
+        const link = document.createElement('a'); link.href = `title.html?item=${entry.id}`; link.className = 'movie-card';
+        const name = document.createElement('h3'); name.textContent = displayTitle(entry);
+        const meta = document.createElement('p'); meta.textContent = `${entry.year} · ${displayLabel(entry.genre)}`;
+        link.append(cover(entry), name, meta); $('#related-titles').append(link);
+      });
+  }
+  renderRelated();
   async function saveTrailer(method = 'PUT') {
     const input = $('#trailer-url');
     const message = $('#trailer-editor-message');
@@ -312,15 +328,17 @@ else {
     submittingReview=true;const submit=$('#community-submit');submit.disabled=true;submit.textContent=editingReviewId?'Зберігаємо зміни…':'Публікуємо…';
     $('#community-form-message').textContent='Зберігаємо оцінку та відгук…';
     try{
-      const response=await fetch(editingReviewId?`/api/reviews/${encodeURIComponent(editingReviewId)}`:'/api/reviews',{method:editingReviewId?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,season:item.type==='movie'?undefined:payload.season,requestId:reviewRequestId})});
+      const response=await fetch(editingReviewId?`/api/reviews/${encodeURIComponent(editingReviewId)}`:'/api/reviews',{method:editingReviewId?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,titleId:item.id,season:item.type==='movie'?undefined:payload.season,requestId:reviewRequestId})});
       const result=await response.json();if(!response.ok){if(result.errors)showReviewErrors(result.errors);throw new Error(result.message||'Не вдалося зберегти відгук.');}
-      resetCommunityForm();$('#community-form-message').textContent='Дякуємо! Оцінку й відгук опубліковано.';await loadDiary();
+      resetCommunityForm();
+      $('#community-form-message').textContent = payload.text.trim() ? 'Дякуємо! Оцінку й відгук опубліковано.' : 'Оцінку збережено у твоєму профілі.';
+      await loadDiary();
       $('#community-review-form').scrollIntoView({behavior:'smooth',block:'start'});
     }catch(error){$('#community-form-message').textContent=error.message==='Failed to fetch'?'Немає з’єднання із сервером. Спробуй ще раз.':error.message;}
     finally{submittingReview=false;submit.disabled=false;submit.textContent=editingReviewId?'Зберегти зміни →':$('#inline-review-text').value.trim()?'Опублікувати оцінку й відгук →':'Опублікувати оцінку →';}
   });
   $('#community-cancel').addEventListener('click',resetCommunityForm);
   $('#title-retry').addEventListener('click', loadDiary);
-  document.addEventListener('cinemarate:language',()=>{applyTitleLocale();renderStillPhotos(item.stillPhotos||[]);loadDiary();});
+  document.addEventListener('cinemarate:language',()=>{applyTitleLocale();renderRelated();renderStillPhotos(item.stillPhotos||[]);loadDiary();});
   loadDiary();
 }

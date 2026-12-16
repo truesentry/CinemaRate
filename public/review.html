@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="redesign.css" />
 </head>
 <body class="profile-page">
-  <header class="header profile-header"><a class="brand" href="index.html"><span class="brand-mark">C</span>CinemaRate</a><a class="header-catalog" href="index.html#popular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Каталог</span></a><div data-header-search class="header-search-slot"></div><div class="header-actions"></div></header>
+  <header class="header profile-header"><a class="brand" href="index.html"><span class="brand-mark">C</span><span>CinemaRate</span></a><a class="header-catalog" href="index.html#popular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Каталог</span></a><div data-header-search class="header-search-slot"></div><div class="header-actions"></div></header>
   <main class="review-main">
     <p class="eyebrow">ТВОЄ КІНО. ТВОЇ ВРАЖЕННЯ.</p><h1>Залиши свій відгук</h1>
     <p class="review-intro">Що залишилося з тобою після фінальних титрів? Додай оцінку та збережи враження у своєму кінощоденнику.</p>
@@ -18,7 +18,8 @@
     <section id="review-denied" class="review-success" hidden role="alert"><h2>Доступ заборонено</h2><p id="denied-message"></p><a class="primary-button" href="profile.html">До власного профілю →</a></section>
     <section id="review-success" class="review-success" hidden tabindex="-1" aria-labelledby="success-title"><p class="eyebrow">ЗБЕРЕЖЕНО</p><h2 id="success-title">Твоя думка має значення.</h2><p>Оцінка й відгук уже у твоєму профілі.</p><a id="saved-review-link" class="primary-button" href="profile.html">Переглянути відгук →</a><button id="another-review" class="cancel-edit">Обрати інший тайтл</button></section>
     <form id="review-form" class="review-form" hidden novalidate>
-      <label class="review-field" for="review-title">Назва твору <span class="field-hint">Обов’язково · 2–120 символів</span><input id="review-title" name="title" maxlength="120" required aria-describedby="error-title" /><span id="error-title" class="field-error"></span></label>
+      <datalist id="review-catalog"></datalist>
+      <label class="review-field" for="review-title">Назва твору <span class="field-hint">Обов’язково · 2–120 символів</span><input id="review-title" name="title" list="review-catalog" autocomplete="off" maxlength="120" required aria-describedby="error-title" /><span id="error-title" class="field-error"></span></label>
       <div class="review-columns">
         <label class="review-field" for="review-type">Тип контенту<select id="review-type" name="type" required aria-describedby="error-type"><option value="">Оберіть тип</option><option value="movie">Фільм</option><option value="series">Серіал</option><option value="anime">Аніме</option></select><span id="error-type" class="field-error"></span></label>
         <label class="review-field" for="review-score">Твоя оцінка <span class="field-hint">Ціле число від 1 до 10</span><input id="review-score" name="score" type="number" min="1" max="10" step="1" required aria-describedby="error-score" /><span id="error-score" class="field-error"></span></label>
